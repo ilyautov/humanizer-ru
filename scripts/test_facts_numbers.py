@@ -83,6 +83,32 @@ class NumericFactsTests(unittest.TestCase):
         self.assertTrue(any('цитата' in x for x in quote['lost']))
         self.assertTrue(any('цитата' in x for x in quote['claimsAdded']))
 
+    def test_browser_dates_and_claim_phrases(self):
+        cases = [
+            ("Оплата до 15 декабря.", "Оплата до 15 января.", ["декабря"], ["января"], []),
+            ("Оплата до 15 декабря.", "Оплата до 15 декабря.", [], [], []),
+            ("Оплата до 15 декабря.", "Оплата до 16 декабря.", ["15"], ["16"], []),
+            ("Оплата до 15.12.2026.", "Оплата до 15.01.2026.", ["15.12.2026"], ["15.01.2026"], []),
+            ("Сервис доступен.", "Сервис доступен в мире.", [], [], ["в мире"]),
+            ("Печь работает.", "Теперь мартеновская печь работает.", [], [], []),
+            ("Сроки: март,май.", "Сроки: марта,мая.", [], [], []),
+            ("Текст.", "Текст: сверхмарт, xмай, в мирец.", [], [], []),
+        ]
+        source = """
+            for (const name of ['scan-rules', 'scan', 'facts']) require('./docs/' + name);
+            const cases = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+            console.log(JSON.stringify(cases.map(([a, b]) => humanizerFacts.factsDiff(a, b))));
+        """
+        result = subprocess.run(["node", "-e", source], cwd=ROOT, input=json.dumps(cases),
+                                text=True, encoding="utf-8", capture_output=True, check=True)
+        for case, diff in zip(cases, json.loads(result.stdout), strict=True):
+            before, after, lost, added, claims = case
+            with self.subTest(before=before, after=after):
+                self.assertEqual((diff["lost"], diff["added"], diff["claimsAdded"]), (lost, added, claims))
+        for word, key in [("мая", "ма"), ("марте", "март"), ("декабрём", "декабр"), ("мартеновская", None)]:
+            months = {fact for fact in extract_facts(word).hard if fact.startswith("месяц:")}
+            self.assertEqual(months, {"месяц:" + key} if key else set())
+
     def test_empty_before_json(self):
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:
