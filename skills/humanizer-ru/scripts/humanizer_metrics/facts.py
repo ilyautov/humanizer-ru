@@ -51,7 +51,7 @@ from .morphology import get_morph
 PROPER_TAGS = {"Name", "Surn", "Geox", "Orgn", "Patr"}
 
 MONTH_RE = re.compile(
-    r"\b(январ|феврал|март|апрел|июн|июл|август|сентябр|октябр|ноябр|декабр)[а-я]*\b",
+    r"\b(?:(январ|феврал|апрел|июн|июл|сентябр|октябр|ноябр|декабр)(?:ь|я|ю|ем|ём|е|и|ей|ям|ями|ях)|(март|август)(?:а|у|ом|е|ы|ов|ам|ами|ах)?|(ма)(?:й|я|ю|ем|е|и|ев|ям|ями|ях))\b",
     re.IGNORECASE,
 )
 URL_RE = re.compile(r"https?://[^\s)>\]»]+|\b[a-z0-9-]+\.(?:ru|com|org|net|io|tech|dev|ai|su|рф)(?:/[^\s)>\]»]*)?",
@@ -213,7 +213,7 @@ def extract_facts(text: str) -> Facts:
         f.hard.add("код:" + m.group(1).strip())
     body = CODE_RE.sub(" ", URL_RE.sub(" ", text))
     for m in MONTH_RE.finditer(body):
-        f.hard.add("месяц:" + m.group(1).lower())
+        f.hard.add("месяц:" + m.group(m.lastindex).lower())
     for m in HEDGE_RE.finditer(body):
         h = re.sub(r"\s+", " ", m.group(0).lower())
         h = ("может" if h in ("могут", "может") else "ожидается" if h.startswith("ожида") else
