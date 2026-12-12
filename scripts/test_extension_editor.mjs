@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {readFileSync, readdirSync} from 'node:fs';
 import test from 'node:test';
 import '../extension/vendor/scan-rules.js';
 import '../extension/vendor/scan.js';
@@ -336,3 +337,385 @@ for (const [label, punctuation] of [
     }
   });
 }
+
+const corpus = new URL('../eval/corpus/', import.meta.url);
+const fixture = path => readFileSync(new URL(path, corpus), 'utf8');
+
+test('Ипотека. Все места в семи группах остаются доступны в очереди', () => {
+  const s = create(fixture('modern/haiku_explain_mortgage.txt'));
+  assert.equal(s.queue.length, 28);
+  assert.ok(Array.isArray(s.groups));
+  assert.deepEqual(s.groups.map(g => g.items.length), [11, 1, 5, 8, 1, 1, 1]);
+  const groups = s.groups;
+  assert.ok(Object.isFrozen(groups));
+  for (const [index, group] of groups.entries()) {
+    assert.ok(Object.isFrozen(group) && Object.isFrozen(group.items));
+    for (const item of group.items) {
+      assert.ok(s.select(s.queue.indexOf(item)));
+      assert.equal(s.current, item);
+      assert.equal(s.groupIndex, index);
+      assert.equal(s.groups, groups);
+      assert.equal(s.groups[index], group);
+    }
+  }
+  assert.equal(s.keepGroup(groups[0]), false);
+  assert.equal(s.keepGroup(groups.at(-1)), false);
+  assert.equal(s.canUndo, false);
+});
+
+for (const [name, text, expected] of [
+  ['Эмодзи', 'Товар\n✅ Доставка\n✅ Оплата\n✅ Есть скидки', ['✅', '✅', '✅']],
+  ['Знаки без пробела', 'Товар\n✅Год\n  ✅\uFE0FОплата\n✅\u0301Перевод', ['✅', '✅\uFE0F', '✅\u0301']],
+  ['Модификаторы в списке', 'Товар\n👉🏽Доставка\n👉🏾Оплата\n👉🏼Есть скидки', ['👉🏽', '👉🏾', '👉🏼']],
+  ['Модификаторы в заголовке', 'Фото\n## 👉🏽Доставка\nОкно\n## 👉🏾Оплата\n## 👉Год', ['## 👉🏽', '## 👉🏾', '## 👉']],
+  ['Разметка', 'Фото\n## Как проверить статус\nОкно\n## Условия договора', ['## Как', '## Условия']],
+  ['Полужирный шрифт', 'Товар\n**Кратко о товаре**\nПродажи\n**Продолжение**\n', ['**Кратко о товаре**', '**Продолжение**']],
+]) {
+  test(name + '. Подсветка не захватывает слово из предыдущей строки', () => {
+    const s = create(text);
+    assert.deepEqual(s.groups[0].items.map(item => fragment(s, item)), expected);
+    assert.ok(s.keepGroup(s.groups[0]));
+    assert.equal(s.text, text);
+    assert.ok(s.undo());
+    assert.deepEqual(s.groups[0].items.map(item => fragment(s, item)), expected);
+  });
+}
+
+test('Два тире без пробелов сохраняют точные позиции обоих знаков', () => {
+  const s = create('Санкт-Петербург—Москва—Сочи');
+  const dashes = s.report.effective_bans.find(hit => hit.name === 'Длинное тире');
+  assert.deepEqual(s.groups[0].items.map(item => [item.a, item.b]), dashes.positions);
+  assert.deepEqual(s.groups[0].items.map(item => fragment(s, item)), ['—', '—']);
+  assert.ok(s.keep(s.current));
+  assert.equal(s.current.a, s.text.lastIndexOf('—'));
+  assert.equal(s.text, s.original);
+});
+
+for (const op of ['keep', 'accept']) {
+  test(op + '. После вводной между тире выбирается следующий шаг, включая повтор', () => {
+    const s = create('Заказ отправлен. — День. Стоит отметить, что заказ готов. Встреча — завтра. В рамках акции доставка бесплатна.');
+    assert.deepEqual(s.groups.map(g => g.items.length), [2, 1, 1]);
+    assert.ok(s.select(1));
+    assert.equal(s.current.proposal.type, 'intro');
+    assert.ok(s[op](s.current));
+    assert.equal(s.groupIndex, 1);
+    assert.equal(s.current.proposal?.type, 'promo');
+    assert.equal(s.text, op === 'keep' ? s.original : s.original.replace('Стоит отметить, что з', 'З'));
+    assert.ok(s.undo());
+    assert.equal(s.current.proposal?.type, 'intro');
+    assert.ok(s.redo());
+    assert.equal(s.groupIndex, 1);
+    assert.equal(s.current.proposal?.type, 'promo');
+    assert.ok(s[op](s.current));
+    assert.equal(s.current.a, s.text.indexOf('—'));
+  });
+}
+
+test('Пропуск группы из несмежных мест. Отмена возвращает выбор, повтор снова убирает группу', () => {
+  const s = create('📮 День первый — вторник. Важно понимать, что мы успеем. День второй — среда. В рамках акции доставка бесплатна.');
+  assert.equal(s.groupIndex, 0);
+  const g = s.groups[0];
+  assert.ok(s.select(s.queue.indexOf(g.items[1])));
+  assert.equal(s.keepGroup({...g}), false);
+  assert.equal(s.keepGroup(g), true);
+  assert.equal(s.kept.length, 2);
+  assert.equal(s.accepted, 0);
+  assert.equal(s.current.kind, 'ban');
+  assert.equal(s.groupIndex, 0);
+  assert.equal(s.text, s.original);
+  const next = s.groups[0];
+  assert.ok(s.undo());
+  assert.equal(s.current.a, s.text.lastIndexOf('—'));
+  assert.equal(s.groupIndex, 0);
+  assert.equal(s.keepGroup(g), false);
+  assert.equal(s.canUndo, false);
+  assert.ok(s.redo());
+  assert.notEqual(s.groups[0], next);
+  assert.ok(s.revisit(s.kept[1]));
+  assert.equal(s.current.a, s.text.lastIndexOf('—'));
+  assert.equal(s.groups[0].items.length, 1);
+  assert.equal(s.keepGroup(s.groups[0]), false);
+});
+
+test('Одинаковые поля и даты отдельно. После последней группы выбирается начало предыдущей', () => {
+  const s = create('[Имя] [Дата] [Имя] [Дата]. День — первый. День — второй.');
+  assert.ok(Array.isArray(s.groups));
+  assert.deepEqual(s.groups.map(g => g.items.length), [1, 1, 1, 1, 2]);
+  assert.ok(s.select(s.queue.length - 1));
+  assert.ok(s.keepGroup(s.groups[4]));
+  assert.equal(s.groupIndex, 3);
+  assert.equal(s.current.a, s.text.lastIndexOf('[Дата]'));
+  assert.ok(s.accept(s.current, '📆 12 декабря'));
+  assert.deepEqual(s.kept.map(f => f.a), [s.text.indexOf('—'), s.text.lastIndexOf('—')]);
+});
+
+test('В 48 текстах пропуск каждой группы по очереди сохраняет все находки и отчёт', () => {
+  const totals = {files: 0, hits: 0, steps: 0};
+  const modern = {...totals};
+  const rules = new Set(['Длинное тире', 'markdown-подзаголовок ##', 'жирный подзаголовок **…**', 'эмодзи вместо маркеров списка']);
+  for (const dir of ['raw', 'human', 'humanized', 'literary', 'modern']) {
+    for (const file of readdirSync(new URL(dir, corpus)).filter(f => f.endsWith('.txt'))) {
+      const s = create(fixture(dir + '/' + file));
+      const {queue, groups, report} = s;
+      assert.ok(Array.isArray(groups), file);
+      assert.deepEqual(new Set(groups.flatMap(g => g.items)), new Set(queue), file);
+      let steps = 0;
+      while (s.current) {
+        assert.equal(s.groupIndex, 0, file);
+        const group = s.groups[0];
+        assert.equal(group.items[0], s.current, file);
+        if (group.items.length > 1) {
+          assert.ok(rules.has(s.current.name), file);
+          assert.deepEqual(group.items, s.queue.filter(f => f.kind === s.current.kind && f.name === s.current.name), file);
+          assert.ok(s.keepGroup(group), file);
+        } else {
+          assert.ok(s.keep(s.current), file);
+        }
+        assert.ok(++steps <= queue.length, file);
+      }
+      assert.equal(steps, groups.length, file);
+      assert.equal(s.groupIndex, -1, file);
+      assert.equal(s.keepGroup(undefined), false, file);
+      assert.deepEqual(s.kept, queue, file);
+      assert.equal(s.text, s.original, file);
+      assert.equal(s.report, report, file);
+      for (const t of dir === 'modern' ? [totals, modern] : [totals]) {
+        t.files++;
+        t.hits += queue.length;
+        t.steps += steps;
+      }
+    }
+  }
+  assert.deepEqual(totals, {files: 48, hits: 470, steps: 316});
+  assert.deepEqual(modern, {files: 30, hits: 297, steps: 170});
+});
+
+test('«Важно отметить, что» сохраняет соседнюю пометку при смене регистра', () => {
+  const s = create('📮 Посылка в пути. Важно отметить, что в рамках акции доставка бесплатна.');
+  const intro = s.current;
+  assert.equal(intro.proposal?.type, 'intro');
+  assert.equal(fragment(s, intro), 'Важно отметить, что');
+  assert.equal(intro.proposal.before, 'Важно отметить, что в');
+  assert.equal(intro.proposal.after, 'В');
+  assert.equal(fragment(s, intro.proposal), intro.proposal.before);
+  assert.ok(s.keep(choose(s, 'mk')));
+  assert.ok(s.accept(s.current));
+  assert.equal(s.text, '📮 Посылка в пути. В рамках акции доставка бесплатна.');
+  assert.equal(s.kept.length, 1);
+  assert.equal(fragment(s, s.kept[0]), 'В рамках');
+  assert.ok(s.undo());
+  assert.equal(s.text, s.original);
+  assert.equal(s.accept(intro), false);
+});
+
+test('«Сейчас» заменяет оба временных оборота целиком и только после подтверждения', () => {
+  for (const phrase of ['На данный момент', 'В данный момент']) {
+    const prefix = '📮 Письмо пришло. ';
+    const s = create(prefix + phrase + ' заказ готов.');
+    const item = s.current;
+    assert.equal(item.proposal?.type, 'now');
+    assert.equal(fragment(s, item), phrase);
+    assert.deepEqual(item.proposal, {
+      type: 'now', a: prefix.length, b: prefix.length + phrase.length, before: phrase, after: 'Сейчас',
+    });
+    assert.equal(s.text, s.original);
+    assert.equal(fragment(s, s.accept(item)), 'Сейчас');
+    assert.equal(s.text, prefix + 'Сейчас заказ готов.');
+    assert.ok(s.undo());
+    assert.equal(s.text, s.original);
+    assert.equal(s.accept(item), false);
+  }
+});
+
+test('Для вводной и временного оборота нужны полная фраза, простое продолжение и начало предложения', () => {
+  for (const text of [
+    'Важно понимать, что время вышло.', 'Важно помнить, что всё готово.', 'Важно отметить что пора.',
+    'Важно отметить, что [Имя] ответит.', 'Важно отметить, что\nзаказ готов.', 'Важно отметить, что: заказ готов.',
+    'Важно отметить, что ООО ответит.', 'Важно отметить, что оОО ответит.', 'Важно отметить, что 12 коробок хватит.',
+    'Важно отметить, что в.', 'Верно... Важно отметить, что всё готово.', 'Сегодня Важно отметить, что пора.',
+    'Данный момент упущен.', 'В данный моменте опечатка.', 'На данный момент-времени нет заказа.',
+    'На данный момент времени заказ готов.', 'На данный момент инерции влияет масса тела.',
+    'В данный момент силы приложены неверно.', 'В данный момент импульса входит масса.',
+    'На данный момент [Дата] истекла.', 'На данный момент 12 коробок осталось.',
+    'В данный момент.', 'В данный момент, пожалуй, нет.', 'В данный момент\nзаказ готов.',
+    'На ДАННЫЙ момент заказ готов.', 'На данный момент заказ2 готов.', 'Сегодня На данный момент всё готово.',
+    'Мы рассчитывали на данный момент в фильме.', '1. В данный момент заказ готов.',
+  ]) {
+    const s = create(text);
+    assert.ok(s.queue.some(f => f.kind === 'ban'), text);
+    assert.ok(!s.queue.some(f => f.proposal), text);
+  }
+});
+
+const shortOffer = 'Хотите, чтобы я сократил текст?';
+
+test('Удаление последней приписки захватывает разделитель и конечные пробелы, отмена сохраняет выбор', () => {
+  for (const [text, body] of [
+    ['📮 Заказ готов.\r\n  \r\n' + shortOffer + '  \r\n', '📮 Заказ готов.'],
+    ['Заказ готов.\n\n' + shortOffer, 'Заказ готов.'],
+    [fixture('modern/haiku_habr_microservices.txt'), fixture('modern/haiku_habr_microservices.txt').split('\n\nХотите,')[0]],
+  ]) {
+    const s = create(text);
+    assert.ok(s.select(s.queue.findIndex(f => f.name === 'предложение доработки')));
+    const item = s.current;
+    assert.equal(item.proposal?.type, 'offer');
+    const tail = text.slice(body.length);
+    assert.equal(fragment(s, item), tail.trim());
+    assert.deepEqual(item.proposal, {type: 'offer', a: body.length, b: text.length, before: tail, after: ''});
+    assert.equal(s.text, text);
+    assert.deepEqual(s.accept(item), {a: body.length, b: body.length});
+    assert.equal(s.text, body);
+    assert.equal(s.accepted, 1);
+    assert.ok(s.undo());
+    assert.equal(s.current.a, item.a);
+    assert.equal(s.text, text);
+    assert.ok(s.redo());
+    assert.equal(s.text, body);
+  }
+});
+
+test('Вопросы автора, списки, поля, оговорки, примечания и спорные границы остаются без удаления', () => {
+  for (const text of [
+    ...['sonnet_h_email_invoice', 'sonnet_tg_coffee', 'sonnet_uni_intro', 'sonnet_h_reply_app'].map(id => fixture('modern/' + id + '.txt')),
+    shortOffer, 'Заказ готов. ' + shortOffer, 'Заказ готов.\n' + shortOffer,
+    'Автор ответил:\n\n' + shortOffer, 'Заказ готов.\n\n— ' + shortOffer,
+    'Письмо готово.\n\nХотите, чтобы я сократил текст',
+    'Письмо готово.\n\nХотите, чтобы я приехал завтра?', 'Письмо готово.\n\nМогу помочь с оплатой.',
+    'Письмо готово.\n\nХотите, чтобы я сократил текст для [Имя]?',
+    'Письмо готово.\n\nХотите, чтобы я сократил текст до 12 декабря?',
+    'Письмо готово.\n\nХотите, чтобы я сократил текст до 200 знаков?',
+    'Письмо готово.\n\nХотите, чтобы я сократил текст, если будет время?',
+    ...[' Сроки не меняются.', ' Могу сделать перевод завтра.', '\nАнна', '\n\nПримечание для редактора:', '\n\n[Дата]'].map(tail => 'Заказ готов.\n\n' + shortOffer + tail),
+  ]) {
+    const s = create(text);
+    assert.ok(s.queue.some(f => f.name === 'предложение доработки' || f.kind === 'wrapper'), text);
+    assert.ok(!s.queue.some(f => f.proposal?.type === 'offer'), text);
+  }
+  const both = create('Заказ готов.\n\nХотите, чтобы я сократил текст для [Имя] — к понедельнику?');
+  assert.deepEqual(kinds(both), ['placeholder', 'ban', 'mk']);
+  assert.equal(fragment(both, both.queue[2]), 'Хотите, чтобы я');
+});
+
+test('Цитаты, код и прямая речь защищены от новых предложений', () => {
+  for (const body of ['Заказ готов. Важно отметить, что всё в порядке.', 'Заказ готов. На данный момент всё готово.', 'Заказ готов.\n\n' + shortOffer]) {
+    for (const quoted of ['Он сказал: «' + body, '<pre>' + body, '~~~\n' + body, '— ' + body.replace('\n\n', '\n'), '    ' + body.replace('\n\n', '\n\n    ')]) {
+      assert.ok(!create(quoted).queue.some(f => f.proposal), quoted);
+    }
+  }
+});
+
+test('«Данный» в пяти сочетаниях из корпуса. Правка затрагивает только указательное слово', () => {
+  for (const [file, phrase, after] of [
+    ['modern/sonnet_uni_intro.txt', 'данного исследования', 'этого'],
+    ['raw/business_claude_05.txt', 'данный подход', 'этот'],
+    ['raw/business_gemini_06.txt', 'Данное решение', 'Это'],
+    ['raw/business_gemini_06.txt', 'данную технологию', 'эту'],
+    ['raw/docs_gpt_07.txt', 'Данное руководство', 'Это'],
+  ]) {
+    const s = create(fixture(file));
+    const a = s.text.indexOf(phrase);
+    assert.ok(a >= 0);
+    assert.ok(s.select(s.queue.findIndex(f => f.a === a)));
+    const before = phrase.split(' ')[0];
+    const b = a + before.length;
+    assert.deepEqual(s.current.proposal, {type: 'plain', a, b, before, after}, phrase);
+    assert.equal(fragment(s, s.current), before);
+    assert.equal(s.text, s.original);
+    assert.equal(fragment(s, s.accept(s.current)), after);
+    assert.equal(s.text, s.original.slice(0, a) + after + s.original.slice(b));
+    assert.ok(s.undo());
+    assert.equal(s.text, s.original);
+    assert.equal(s.current.a, a);
+  }
+});
+
+test('Регистр «этот» пересчитывается после удаления вводной', () => {
+  const s = create('Важно отметить, что данный подход работает.');
+  assert.equal(s.queue[1].proposal?.after, 'этот');
+  assert.ok(s.accept(s.current));
+  assert.equal(s.current.proposal?.after, 'Этот');
+  assert.ok(s.accept(s.current));
+  assert.equal(s.text, 'Этот подход работает.');
+});
+
+test('Безопасная замена «данный» требует совпадения контекста, формы и границы существительного', () => {
+  for (const text of [
+    'Данный мне ответ верен.', 'Данное слово нужно сдержать.', 'Данное нам решение принято.',
+    'Данный комплексный подход работает.', 'Согласовали данную технологию.', 'Решили внедрить данную технологию.',
+    'Данное руководство2.', 'Данный подход_новый.', 'Данное решение/приказ.', 'Данное решение-то согласовали.',
+    'Данный подход̆ учтён.', 'Данное руководствоМ.', 'Данное Решение одобрили.', 'ДАННЫЙ подход.',
+    'Тест-данный подход.', 'Данного исследованиями не докажешь.', 'Она сказала: "Данный подход работает."',
+    '— Данное решение принято.', '<code>Данный подход</code>', 'В Данный подход вложили деньги.',
+    'По этому вопросу ранее данное решение отменяется.', 'Данное\nрешение принято.',
+  ]) {
+    const s = create(text);
+    assert.ok(s.queue.some(f => f.name === 'Данный/Данная/Данное'), text);
+    assert.ok(!s.queue.some(f => f.proposal?.type === 'plain'), text);
+  }
+});
+
+test('Решение о месте сохраняется при изменении границы подсветки после заполнения поля', () => {
+  for (const tail of [' Важно отметить, что пора.', ' На данный момент заказ готов.', '\n\n' + shortOffer]) {
+    const s = create('У [Имя] письмо.' + tail);
+    assert.ok(s.select(1));
+    assert.ok(s.current.proposal);
+    assert.ok(s.keep(s.current));
+    assert.ok(s.accept(s.current, '«Маши 📨'));
+    assert.equal(s.kept.length, 1, tail);
+    assert.equal(s.kept[0].proposal, undefined);
+    assert.equal(s.current, null);
+    assert.ok(s.revisit(s.kept[0]));
+    assert.equal(s.current.proposal, undefined);
+    assert.equal(s.current.a, create(s.text).current.a);
+  }
+});
+
+test('«Сейчас» исключает указание на конкретный момент и прошедшее время', () => {
+  const unsafe = [
+    'На данный момент в договоре обратил внимание юрист.',
+    'На данный момент я обратил внимание ещё вчера.',
+    'В данный момент мы смотрели на экран.',
+    'На данный момент заказ был уже готов.',
+    'В данный момент мы будем ждать гостей.',
+  ];
+  assert.deepEqual(unsafe.filter(text => create(text).queue.some(f => f.proposal?.type === 'now')), []);
+  const s = create('На данный момент мы ждём от вас список гостей.');
+  assert.equal(s.current.proposal?.type, 'now');
+  assert.ok(s.accept(s.current));
+  assert.equal(s.text, 'Сейчас мы ждём от вас список гостей.');
+});
+
+test('«Сейчас» с кратким сказуемым требует конца предложения', () => {
+  const unsafe = [
+    'На данный момент заказ отправлен не был.',
+    'В данный момент доступ открыт не был.',
+    'В данный момент заказ готов был лишь у меня.',
+    'На данный момент заказ готов будет завтра.',
+    'В данный момент посылка отправлена\nне была.',
+    'На данный момент письмо готово, как мне кажется, не было.',
+  ];
+  assert.deepEqual(unsafe.filter(text => create(text).queue.some(f => f.proposal?.type === 'now')), []);
+  for (const clause of ['заказ готов.', 'доставка завершена! Ждём подтверждения.', 'письмо отправлено', 'мы ждём от вас список гостей.']) {
+    const s = create('На данный момент ' + clause);
+    assert.equal(s.current.proposal?.type, 'now', clause);
+    assert.ok(s.accept(s.current));
+    assert.equal(s.text, 'Сейчас ' + clause);
+  }
+});
+
+test('«Данное решение» с зависимыми словами сохраняет смысл причастия при разных пробелах', () => {
+  const unsafe = [
+    'Мы обсудили только что данное решение.',
+    'Мы обсудили уже данное решение.',
+    'Мы обсудили ранее  данное решение.',
+    'Мы обсудили ранее\u00a0данное решение.',
+    'Мы обсудили ранее\u202fданное решение.',
+    'Мы обсудили недавно данное решение.',
+    'Мы обсудили министром данное решение.',
+  ];
+  assert.deepEqual(unsafe.filter(text => create(text).queue.some(f => f.proposal?.type === 'plain')), []);
+  for (const space of [' ', '  ', '\u00a0', '\u202f']) {
+    const s = create('Актуальность' + space + 'данного исследования очевидна.');
+    assert.equal(s.current.proposal?.after, 'этого');
+  }
+});
