@@ -29,6 +29,7 @@ Gemma3 и Qwen2.5 на обычные задания пользователя (�
 from __future__ import annotations
 
 import json
+import re
 import statistics
 import sys
 from pathlib import Path
@@ -79,12 +80,23 @@ check("в фикстуре не меньше четырёх моделей",
       len({it["source_model"] for it in meta}) >= 4, str({it["source_model"] for it in meta}))
 
 # --- сканер видит современный слоп ----------------------------------------
+# В оборванном ответе модель сама начинает новый ход пользователя.
+# Иностранные слова, имена и вставки сами по себе не свидетельствуют об обрыве.
+turn = re.compile(r"^(?:user|assistant|system)[ \t]*\n\S", re.MULTILINE)
+broken = (CORPUS / "damaged/qwen25_review_book.txt").read_text(encoding="utf-8")
+check("контроль повреждённого вывода", bool(turn.search(broken)))
+check("повреждённый ответ отделён от основной выборки", "damaged/qwen25_review_book.txt" not in listed)
+plain_scores = []
 rows = []
 for it in meta:
     path = CORPUS / it["file"]
     if not path.exists():
         continue
-    rep = analyze(path.read_text(encoding="utf-8"))
+    text = path.read_text(encoding="utf-8")
+    check(f"{path.name} без лишнего хода чата", not turn.search(text))
+    plain = re.sub(r"(?m)^#{1,6}\s+|\*\*", "", text)
+    plain_scores.append(cleanliness_score(analyze(plain)))
+    rep = analyze(text)
     sc = cleanliness_score(rep)
     cats = {h.category for h in rep.markers}
     rows.append((it["id"], sc.score, sc.band, cats))
@@ -115,6 +127,10 @@ for rel, genres in HUMAN_CONTROL.items():
 print("=== test_modern_slop ===")
 print(f"  фикстура: {len(rows)} текстов, не «чисто» {len(flagged)} ({share:.0%}), "
       f"медиана {median}; «{SIGNATURE_CATEGORY}» в {sig}, «{CHAT_WRAP_CATEGORY}» в {wrap}")
+if plain_scores:
+    print(f"  без заголовочной разметки и пар звёздочек: не «чисто» "
+          f"{sum(s.band != 'чисто' for s in plain_scores)}/{len(plain_scores)}, "
+          f"медиана {statistics.median(s.score for s in plain_scores)}")
 if failures:
     print(f"  прошло {passed}, упало {len(failures)}:")
     for f in failures:

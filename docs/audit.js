@@ -98,7 +98,7 @@
   }
 
   const bandOf = H.bandOf;
-  const BAND_TEXT = { good: "чисто: следы ИИ не мешают", warn: "точечная правка", bad: "нужен рерайт" };
+  const BAND_TEXT = { good: "мало шаблонных оборотов", warn: "есть шаблонные обороты", bad: "много шаблонных оборотов" };
   const NO_FINDINGS = "оборотов не найдено";
   function factsLine(r) {
     // Тире сканер штрафует отдельно от фраз, поэтому и считаем отдельно.
@@ -133,28 +133,33 @@
           <div class="score-facts">${esc(facts)}</div>
         </div>
       </div>
-      <div class="score-bar" role="img" aria-label="Чистота ${r.score} из 100"><span class="score-fill"></span><i class="tick t60"></i><i class="tick t85"></i></div>
+      <div class="score-bar" role="img" aria-label="Балл стиля ${r.score} из 100"><span class="score-fill"></span><i class="tick t60"></i><i class="tick t85"></i></div>
       <div class="score-labels" aria-hidden="true"><span class="l60">60</span><span class="l85">85</span></div>
+      <section id="audit-readiness" class="editor-readiness" hidden></section>
       <p class="score-next">${esc(nextLine(band, spans.length > 0, r))}</p>
       ${rows ? `<ul class="penalties">${rows}</ul>` : `<p class="audit-none">Штрафов нет.</p>`}
       ${gnote ? `<p class="audit-genre-note">${esc(gnote)}</p>` : ""}
       ${notes}
       ${gap ? `<p class="audit-unmeasured">${esc(gap)}</p>` : ""}
       <div class="audit-actions"><button type="button" id="audit-copy">Скопировать отчёт</button></div>`;
+    const readiness = H.renderReadiness($("audit-readiness"), r, textEl);
     animateNumber($("score-value"), r.score);
     requestAnimationFrame(() => { const f = resultEl.querySelector(".score-fill"); if (f) f.style.transform = `scaleX(${r.score / 100})`; });
 
     const found = new Map();
     for (const s of spans) { const k = `${kindLabel(s.cls)} · ${spanTitle(s)}`; found.set(k, (found.get(k) || 0) + 1); }
     lastReport = [
-      `humanizer-ru: ${r.score}/100, ${bandText}`,
+      `humanizer-ru: балл стиля ${r.score}/100, ${bandText}`,
       `жанр: ${genreLabel()} · ${num(r.words, "слово", "слова", "слов")} · ${facts}`,
+      readiness,
       r.penalties.length ? "штрафы:\n" + r.penalties.map((p) => `  ${String(p.points).padStart(4)}  ${humanReason(p.reason)}`).join("\n") : "штрафов нет",
       found.size ? "найдено:\n" + [...found].map(([k, n]) => `  ${k}${n > 1 ? ` ×${n}` : ""}`).join("\n") : "",
       gap,
     ].filter(Boolean).join("\n");
     $("audit-copy").addEventListener("click", async () => {
+      if (timer !== null) run();
       const btn = $("audit-copy");
+      if (!btn) return;
       const report = [lastReport, lastCompareReport, "https://humanizer-ru.aifrontier.tech/"].filter(Boolean).join("\n");
       try { await navigator.clipboard.writeText(report); btn.textContent = "Скопировано"; }
       catch (e) { btn.textContent = "Выделите и скопируйте"; }
@@ -208,10 +213,6 @@
     if (ev.key === "Escape") { m.setAttribute("aria-pressed", "false"); if (hintEl) hintEl.hidden = true; }
   });
 
-  // Факт-замок (числа, имена, ссылки, кванторы) живёт в facts.js: тот же код
-  // едет в Chrome-расширение. Нет файла, нет и сравнения, аудит работает.
-  const factsDiff = (globalThis.humanizerFacts || {}).factsDiff;
-
   // --- Сравнение «было и стало» ------------------------------------------------
   function openCompare() {
     if (!cmpWrap) return;
@@ -226,7 +227,6 @@
     cmpToggle.textContent = "Сравнить с правкой";
     lastCompareReport = "";
   }
-  const list = (items, cls) => items.map((x) => `<code class="${cls}">${esc(x)}</code>`).join(" ");
   function renderCompare(before, rBefore) {
     if (!cmpWrap || cmpWrap.hidden) return;
     const after = afterEl.value;
@@ -236,42 +236,28 @@
     const rAfter = globalThis.humanizerScan(after, genreEl.value || null);
     const d = rAfter.score - rBefore.score;
     const delta = d > 0 ? `+${d}` : String(d);
-    const fd = factsDiff ? factsDiff(before, after) : { lost: [], added: [], claimsAdded: [], swapped: [], kept: 0, total: 0 };
+    const comparison = H.compareFacts(before, after);
     const aBand = bandOf(rAfter), bBand = bandOf(rBefore);
     const verdict = d > 0 ? "Правка уменьшила штраф по правилам сканера." : d < 0 ? "Правка увеличила штраф по правилам сканера." : "Балл не изменился.";
     const afterLine = factsLine(rAfter), beforeLine = factsLine(rBefore);
     const tally = afterLine === NO_FINDINGS
-      ? `В правке следов не осталось. В исходнике было: ${beforeLine}.`
+      ? `В правке совпадений со стилевыми правилами нет. В исходнике было: ${beforeLine}.`
       : `В правке осталось: ${afterLine}. В исходнике было: ${beforeLine}.`;
-    const factRows = [];
-    if (fd.swapped.length) factRows.push(`<li class="fact-lost"><b>Числа могли поменяться местами</b> ${list(fd.swapped, "lost")}</li>`);
-    if (fd.lost.length) factRows.push(`<li class="fact-lost"><b>Пропало</b> ${list(fd.lost, "lost")}</li>`);
-    if (fd.added.length) factRows.push(`<li class="fact-added"><b>Появилось</b> ${list(fd.added, "added")}</li>`);
-    if (fd.claimsAdded.length) factRows.push(`<li class="fact-claim"><b>Новый квантор или цитата</b> ${list(fd.claimsAdded, "added")}</li>`);
-    const factVerdict = (fd.swapped.length
-      ? "Числа на месте, но могли поменяться местами. Сверьте их с исходным текстом. "
-      : fd.added.length || fd.lost.length || fd.claimsAdded.length
-      ? "Состав извлечённых элементов изменился. Проверьте различия. "
-      : `Совпало извлечённых элементов: ${fd.kept}. `) +
-      "Смысл, единицы вне словаря и связь чисел с утверждениями требуют ручной сверки.";
     cmpOut.hidden = false;
     cmpOut.innerHTML = `
-      <div class="cmp-scores">
+      <section class="editor-readiness" hidden></section>
+      <div class="cmp-scores" role="group" aria-label="Балл стиля до и после">
         <span class="cmp-was ${bBand}">было <b>${rBefore.score}</b></span>
         <span class="cmp-arrow" aria-hidden="true">→</span>
         <span class="cmp-now ${aBand}">стало <b>${rAfter.score}</b></span>
         <span class="cmp-delta ${d > 0 ? "good" : d < 0 ? "bad" : ""}">${delta}</span>
       </div>
-      <p class="cmp-verdict">${esc(verdict)} ${esc(tally)}</p>
-      <p class="cmp-facts ${fd.added.length || fd.lost.length || fd.claimsAdded.length || fd.swapped.length ? "warn" : "neutral"}">${esc(factVerdict)}</p>
-      ${factRows.length ? `<ul class="fact-list">${factRows.join("")}</ul>` : ""}`;
+      <p class="cmp-verdict">${esc(verdict)} ${esc(tally)}</p>`;
+    const readiness = H.renderReadiness(cmpOut.querySelector(".editor-readiness"), rAfter, afterEl);
+    cmpOut.prepend(H.renderComparison(comparison));
     lastCompareReport = [
-      `правка: было ${rBefore.score}, стало ${rAfter.score} (${delta})`,
-      fd.swapped.length ? `  числа могли поменяться местами: ${fd.swapped.join(", ")}` : "",
-      fd.lost.length ? `  пропало: ${fd.lost.join(", ")}` : "",
-      fd.added.length ? `  появилось: ${fd.added.join(", ")}` : "",
-      fd.claimsAdded.length ? `  новый квантор или цитата: ${fd.claimsAdded.join(", ")}` : "",
-      !fd.added.length && !fd.claimsAdded.length && fd.total ? `  совпало элементов: ${fd.kept}/${fd.total}; смысл не проверен` : "",
+      comparison.report, readiness,
+      `Балл стиля: было ${rBefore.score}, стало ${rAfter.score} (${delta})`,
     ].filter(Boolean).join("\n");
   }
 
@@ -327,6 +313,8 @@
     lastReport = "";
   }
   function run() {
+    clearTimeout(timer);
+    timer = null;
     const text = textEl.value;
     if (!text.trim()) { showEmpty("Без текста проверять нечего: вставьте абзац или возьмите пример."); return; }
     // Не русский текст: балла нет совсем, иначе английский абзац получил бы 100.
@@ -340,11 +328,16 @@
   }
 
   let timer = null;
-  const schedule = () => { clearTimeout(timer); timer = setTimeout(run, 400); };
+  const schedule = () => {
+    lastCompareReport = "";
+    if (cmpOut) cmpOut.hidden = true;
+    clearTimeout(timer);
+    timer = setTimeout(run, 400);
+  };
 
   textEl.addEventListener("input", () => { draftIsExample = false; updateCount(); sourceEl.hidden = true; saveDraft(); schedule(); });
   genreEl.addEventListener("change", () => { saveDraft(); run(); });
-  runBtn.addEventListener("click", () => { clearTimeout(timer); run(); });
+  runBtn.addEventListener("click", run);
   if (afterEl) afterEl.addEventListener("input", () => { saveDraft(); schedule(); });
   if (cmpToggle) cmpToggle.addEventListener("click", () => {
     if (cmpWrap.hidden) { openCompare(); afterEl.focus(); if (afterEl.value.trim()) run(); }
@@ -366,7 +359,7 @@
     sourceEl.textContent = ex.source; sourceEl.hidden = false;
     document.querySelectorAll("[data-example]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
     updateCount();
-    clearTimeout(timer); run();
+    run();
   }));
 
   const restored = loadDraft();

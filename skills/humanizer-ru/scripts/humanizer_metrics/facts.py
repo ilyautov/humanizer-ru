@@ -46,6 +46,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from .editorial import PROBABILITY, describe_review, review_spans
+from .markdown import mask_foreign
 from .morphology import get_morph
 
 PROPER_TAGS = {"Name", "Surn", "Geox", "Orgn", "Patr"}
@@ -61,10 +63,22 @@ TOKEN_RE = re.compile(r"[A-Za-z][A-Za-z\d\-]*|[А-Яа-яЁё][А-Яа-яЁё\-]
 
 # Keep numeric structure. Dates/ranges are deliberately not evaluated as arithmetic.
 NUMBER_RE = re.compile(r"(?<![A-Za-z0-9_])[-+−]?(?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+)(?:[.,:/-]\d+)*")
+# Экспорт единиц в JS через export_web_rules.py.
+TIME_UNITS = {
+    "дн": r"(?:день|дня|дней|дню|днём|днем|дне|дням|днями|днях|дни|дн\.?)",
+    "ч": r"(?:час(?:а|ов|у|ом|е|ы|ам|ами|ах)?|ч\.?)",
+    "мин": r"(?:минут(?:а|ы|у|ой|ою|е|ам|ами|ах)?|мин\.?)",
+}
+DAY_KIND = {"раб": r"рабоч(?:их|ий|его|ие|им|ими|ему|ем)",
+            "кал": r"календарн(?:ых|ый|ого|ые|ым|ыми|ому|ом)"}
+TIME_SPACE = r"[ \t\u00a0\u202f]"
+TIME_RE = re.compile(
+    TIME_SPACE + r"*(?:(" + "|".join(DAY_KIND.values()) + ")" + TIME_SPACE + r"+)?(" +
+    "|".join(TIME_UNITS.values()) + r")(?!\w)", re.I)
 UNIT_RE = re.compile(r"\s*(%|процентн[а-яё]*\s+пункт[а-яё]*|процент(?:а|ов|у|ом|е|ы|ам|ами|ах)?|₽|руб(?:\.|л[а-яё]*)?|млн\.?|миллион[а-яё]*|млрд\.?|миллиард[а-яё]*|тыс\.?|тысяч[а-яё]*)(?![а-яёa-z])", re.I)
 
 
-def numeric_facts(text: str) -> dict[str, str]:
+def numeric_facts(text: str, *, durations: dict[str, tuple[int, int]] | None = None) -> dict[str, str]:
     result = {}
     for match in NUMBER_RE.finditer(text):
         value = re.sub(r"[ \u00a0\u202f]", "", match.group()).replace(",", ".").replace("−", "-").lstrip("+")
@@ -87,8 +101,18 @@ def numeric_facts(text: str) -> dict[str, str]:
             end = unit_match.end()
             if unit in ("%", "п.п.", "руб"):
                 break
+        duration = None if units else TIME_RE.match(text, end)
+        if duration:
+            prefix, raw = duration.groups()
+            if prefix:
+                units.append(next(label for label, rx in DAY_KIND.items() if re.fullmatch(rx, prefix, re.I)))
+            units.append(next(label for label, rx in TIME_UNITS.items() if re.fullmatch(rx, raw, re.I)))
+            end = duration.end()
         if units:
-            result["величина:" + value + " " + " ".join(units)] = text[match.start():end]
+            key = "величина:" + value + " " + " ".join(units)
+            result[key] = text[match.start():end]
+            if duration and durations is not None:
+                durations[key] = (match.start(), end)
     return result
 
 
@@ -119,11 +143,12 @@ CLAIM_PHRASE_RE = re.compile(r"\bдо сих пор\b|\bв мире\b|\bв ро�
 # «Риск», «один из», «только», «если», «по данным» тоже оговорки: без них
 # «риск переделок» становится «переделками», условие обещанием, а чужая
 # цифра своей (eval/NEW_CASES_CHECK.md).
+PROBABILITY_HEDGE = re.compile("оговорка:" + PROBABILITY)
 HEDGE_RE = re.compile(
-    r"\b(?:может\s+быть|мо(?:жет|гут)(?!\s+показаться)|обычно|как\s+правило|часто|иногда|"
+    r"\b(?:" + PROBABILITY + r"|обычно|как\s+правило|часто|иногда|"
     r"примерно|приблизительно|около|почти|в\s+среднем|не\s+обязательно|не\s+всегда|"
-    r"вероятно|скорее\s+всего|по\s+оценкам|предположительно|ожида\w*|"
-    r"риск\w*|(?:один|одн(?:им|ой|ого|ом|у|а|о|и|их))\s+из|только|лишь|если|по\s+данным|"
+    r"по\s+оценкам|ожида\w*|"
+    r"риск\w*|(?:один|одн(?:им|ой|ого|ом|у|а|о|и|их))\s+из|(?<!\bне )только|лишь|если|по\s+данным|"
     r"(?:от|до|свыше|более|менее|больше|меньше)(?=\s+\d))\b",
     re.IGNORECASE)
 # Одна сущность под разными именами не считается новым фактом.
@@ -141,6 +166,7 @@ class Facts:
     words: set[str] = field(default_factory=set)  # все слова в нормальной форме, для алиасов
     claims: set[str] = field(default_factory=set)  # "утверждение:первый", "утверждение:до сих пор"
     hedges: set[str] = field(default_factory=set)  # "оговорка:обычно", "оговорка:от"
+    durations: dict[str, tuple[int, int]] = field(default_factory=dict)
 
 
 @dataclass
@@ -153,6 +179,18 @@ class FactsDiff:
     emphasis_lost: list[str] = field(default_factory=list)  # снятое выделение, только предупреждение
     swapped: list[str] = field(default_factory=list)  # числа обменялись опорами, только предупреждение
 
+    review_spans: list[dict] = field(default_factory=list)
+
+    @property
+    def review(self) -> list[str]:
+        # Длительности уже показаны в lost/added. Позиции нужны для перехода к тексту.
+        return [describe_review(item) for item in self.review_spans if item["kind"] != "длительность"]
+
+    @property
+    def requires_review(self) -> bool:
+        return any((self.lost, self.added, self.claims_added, self.swapped,
+                    self.soft_added, self.emphasis_lost, self.review_spans))
+
     @property
     def ok(self) -> bool:
         return not self.added
@@ -162,8 +200,8 @@ class FactsDiff:
                 "kept": self.kept, "soft_added": self.soft_added,
                 "claims_added": self.claims_added, "emphasis_lost": self.emphasis_lost,
                 "swapped": self.swapped,
-                "status": "review_required" if (self.lost or self.added or self.claims_added or self.swapped
-                                                or self.soft_added or self.emphasis_lost) else "no_detected_changes",
+                "review": self.review, "review_spans": self.review_spans,
+                "status": "review_required" if self.requires_review else "no_detected_changes",
                 "semantic_verified": False,
                 "scope": "Сопоставление извлечённых элементов; смысл и связь чисел с утверждениями не проверены."}
 
@@ -206,22 +244,28 @@ def _is_proper(word: str, at_start: bool) -> bool:
 
 def extract_facts(text: str) -> Facts:
     f = Facts()
-    for m in URL_RE.finditer(text):
-        url = re.sub(r"^https?://(?:www\.)?", "", m.group(0).rstrip(".,;:").lower()).rstrip("/")
-        f.hard.add("ссылка:" + url)
+    # Сначала код. Иначе URL захватит закрывающую кавычку и скроет текст
+    # до следующей вставки кода. Длину маски сохраняем для позиций чисел.
+    def blank(m: re.Match) -> str:
+        return "·" * len(m.group())
+
     for m in CODE_RE.finditer(text):
         f.hard.add("код:" + m.group(1).strip())
-    body = CODE_RE.sub(" ", URL_RE.sub(" ", text))
+    body = CODE_RE.sub(blank, text)
+    for m in URL_RE.finditer(body):
+        url = re.sub(r"^https?://(?:www\.)?", "", m.group(0).rstrip(".,;:").lower()).rstrip("/")
+        f.hard.add("ссылка:" + url)
+    body = URL_RE.sub(blank, body)
     for m in MONTH_RE.finditer(body):
         f.hard.add("месяц:" + m.group(m.lastindex).lower())
-    for m in HEDGE_RE.finditer(body):
+    for m in HEDGE_RE.finditer(mask_foreign(body)):
         h = re.sub(r"\s+", " ", m.group(0).lower())
-        h = ("может" if h in ("могут", "может") else "ожидается" if h.startswith("ожида") else
+        h = ("может" if h in ("могут", "может", "возможно", "может быть") else "ожидается" if h.startswith("ожида") else
              "риск" if h.startswith("риск") else "один из" if h.endswith(" из") else h)
         f.hedges.add("оговорка:" + h)
     for m in CLAIM_PHRASE_RE.finditer(body):
         f.claims.add("утверждение:" + m.group(0).lower().replace("ё", "е"))
-    f.hard.update(numeric_facts(body))
+    f.hard.update(numeric_facts(body, durations=f.durations))
     # Начало предложения с допуском в символ: множество, а не перебор, иначе
     # на длинном тексте проверка квадратичная (100 КБ шли секунды).
     starts = {s + d for s in _sentence_starts(body) for d in (-1, 0, 1)}
@@ -304,7 +348,7 @@ def _anchors(part: str) -> set[str]:
 
 def _number_anchors(text: str) -> dict[str, set[str]]:
     """Опоры чисел, которые встречаются в тексте один раз и одни в своей части."""
-    body = CODE_RE.sub(" ", URL_RE.sub(" ", LINE_LEAD_RE.sub("", text)))
+    body = URL_RE.sub(" ", CODE_RE.sub(" ", LINE_LEAD_RE.sub("", text)))
     seen: dict[str, int] = {}
     alone = {}
     for part in PART_RE.split(body):
@@ -335,18 +379,34 @@ def number_swaps(before: str, after: str) -> list[str]:
 
 def diff_facts(before: str, after: str) -> FactsDiff:
     b, a = extract_facts(before), extract_facts(after)
-    lost = sorted(b.hard - a.hard) + sorted(b.claims - a.claims) + sorted(b.hedges - a.hedges)
+    hedges_lost = b.hedges - a.hedges
+    if any(PROBABILITY_HEDGE.fullmatch(x) for x in a.hedges):
+        hedges_lost = {x for x in hedges_lost if not PROBABILITY_HEDGE.fullmatch(x)}
+    lost = sorted(b.hard - a.hard) + sorted(b.claims - a.claims) + sorted(hedges_lost)
     qb, qa = _quotes(before), _quotes(after)
     lost += [f"цитата:«{q}»" for q in sorted(qb - qa)]
     (bs, be), (as_, ae) = markup_counts(before), markup_counts(after)
     lost += [f"разметка:{k} {bs[k]}→{as_[k]}" for k in bs if as_[k] < bs[k]]
     emphasis = [f"выделение:{k} {be[k]}→{ae[k]}" for k in be if ae[k] < be[k]]
     added = sorted(x for x in a.hard - b.hard if not _alias_covered(x, b.words))
+    spans = review_spans(before, after)
+    for side, text, source, other in (("before", before, b, a), ("after", after, a, b)):
+        for key, (start, end) in source.durations.items():
+            if key not in other.durations:
+                spans.append({"kind": "длительность", "side": side, "start": start, "end": end,
+                              "text": text[start:end], "before": int(side == "before"), "after": int(side == "after")})
     return FactsDiff(lost=lost, added=added, kept=len(b.hard & a.hard),
                      soft_added=sorted(a.soft - b.soft),
                      claims_added=sorted(a.claims - b.claims) + [f"цитата:«{q}»" for q in sorted(qa - qb)],
                      emphasis_lost=emphasis,
-                     swapped=number_swaps(before, after))
+                     swapped=number_swaps(before, after), review_spans=spans)
+
+
+def visible_losses(lost: list[str], spans: list[dict]) -> list[str]:
+    """В тексте отчёта снятая оговорка уже показана с контекстом."""
+    if any(h["kind"] == "возможность" and h["side"] == "before" for h in spans):
+        return [x for x in lost if not PROBABILITY_HEDGE.fullmatch(x)]
+    return lost
 
 
 def facts_verdict(d: FactsDiff) -> str:
@@ -357,6 +417,8 @@ def facts_verdict(d: FactsDiff) -> str:
         return f"⚠ числа могли поменяться местами: {len(d.swapped)}. {scope}"
     if d.lost:
         return f"⚠ потеряно элементов исходника: {len(d.lost)}. Проверьте, намеренно ли. {scope}"
+    if d.review_spans:
+        return f"⚠ изменились условия или связи между утверждениями. {scope}"
     if d.claims_added or d.soft_added or d.emphasis_lost:
         return f"⚠ появились кванторы или количества; проверьте контекст. {scope}"
     return f"Совпало извлечённых элементов: {d.kept}; изменений в них не найдено. {scope}"

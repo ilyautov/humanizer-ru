@@ -35,7 +35,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "skills" / "humanizer-ru" / "scripts"))
 
-from humanizer_metrics import (burstiness, lexical, markdown, markers,  # noqa: E402
+from humanizer_metrics import (burstiness, editorial, facts, lexical, markdown, markers,  # noqa: E402
                                 morphology, repeats, score, structure)
 
 OUT = ROOT / "docs" / "scan-rules.js"
@@ -138,6 +138,11 @@ def build() -> dict:
         "hard_bans": [{"name": n, **js_rule(p)} for n, p in markers.HARD_BANS],
         "freq_bans": markers.FREQ_BANS,
         "scanner": scanner_rules(),
+        "review": {k: py_to_js(v) for k, v in editorial.REVIEW_RULES.items()},
+        "time_pattern": py_to_js(facts.TIME_RE.pattern),
+        "time_units": facts.TIME_UNITS,
+        "day_kind": facts.DAY_KIND,
+        "readiness": {k: py_to_js(v) for k, v in editorial.READINESS.items()},
         "genre_muted_bans": {g: sorted(v) for g, v in markers.GENRE_MUTED_BANS.items()},
         "genre_muted_categories": {g: sorted(v) for g, v in markers.GENRE_MUTED_CATEGORIES.items()},
         "genres": list(markers.GENRES),

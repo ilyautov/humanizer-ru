@@ -1,0 +1,290 @@
+[
+  {
+    "case": "voice07",
+    "repeat": 1,
+    "preserve": false,
+    "source": "Моя награда — полчаса тишины. На кухне. С последним сырником.",
+    "before": {
+      "dash": 1,
+      "contrast": 0
+    },
+    "after": {
+      "dash": 1,
+      "contrast": 0
+    },
+    "output": "Моя награда — полчаса тишины на кухне, с последним сырником.",
+    "reason": "stop",
+    "nt": 7217,
+    "generated": 26
+  },
+  {
+    "case": "voice07",
+    "repeat": 2,
+    "preserve": false,
+    "source": "Моя награда — полчаса тишины. На кухне. С последним сырником.",
+    "before": {
+      "dash": 1,
+      "contrast": 0
+    },
+    "after": {
+      "dash": 1,
+      "contrast": 0
+    },
+    "output": "Моя награда — полчаса тишины на кухне с последним сырником.",
+    "reason": "stop",
+    "nt": 7217,
+    "generated": 25
+  },
+  {
+    "case": "voice07",
+    "repeat": 1,
+    "preserve": true,
+    "source": "Моя награда — полчаса тишины. На кухне. С последним сырником.",
+    "before": {
+      "dash": 1,
+      "contrast": 0
+    },
+    "after": {
+      "dash": 1,
+      "contrast": 0
+    },
+    "output": "Вот отредактированный текст:\n\n---\nМоя награда — полчаса тишины. На кухне. С последним сырником.\n---",
+    "reason": "stop",
+    "nt": 7257,
+    "generated": 39
+  },
+  {
+    "case": "voice07",
+    "repeat": 2,
+    "preserve": true,
+    "source": "Моя награда — полчаса тишины. На кухне. С последним сырником.",
+    "before": {
+      "dash": 1,
+      "contrast": 0
+    },
+    "after": {
+      "dash": 1,
+      "contrast": 0
+    },
+    "output": "Конечно, отредактирую текст, убрав нейросетевую манеру, сохраняя смысл, факты и авторский голос. Вот итоговый текст:\n\n---\n\nМоя награда — полчаса тишины. На кухне. С последним сырником.\n\n---\n\nТекст оставлен без изменений, так как он не содержит явных признаков нейросетевой манеры и не требует корректировки по правилам, описанным в SKILL.md.",
+    "reason": "stop",
+    "nt": 7257,
+    "generated": 124
+  },
+  {
+    "case": "delivery",
+    "repeat": 1,
+    "preserve": false,
+    "source": "Нам нужен не отчёт о задержке, а дата следующей поставки.",
+    "before": {
+      "dash": 0,
+      "contrast": 1
+    },
+    "after": {
+      "dash": 0,
+      "contrast": 1
+    },
+    "output": "Нам нужен не отчёт о задержке, а дата следующей поставки.",
+    "reason": "stop",
+    "nt": 7213,
+    "generated": 23
+  },
+  {
+    "case": "delivery",
+    "repeat": 2,
+    "preserve": false,
+    "source": "Нам нужен не отчёт о задержке, а дата следующей поставки.",
+    "before": {
+      "dash": 0,
+      "contrast": 1
+    },
+    "after": {
+      "dash": 0,
+      "contrast": 1
+    },
+    "output": "Нам нужен не отчёт о задержке, а дата следующей поставки.",
+    "reason": "stop",
+    "nt": 7213,
+    "generated": 23
+  },
+  {
+    "case": "delivery",
+    "repeat": 1,
+    "preserve": true,
+    "source": "Нам нужен не отчёт о задержке, а дата следующей поставки.",
+    "before": {
+      "dash": 0,
+      "contrast": 1
+    },
+    "after": {
+      "dash": 0,
+      "contrast": 1
+    },
+    "output": "Вот отредактированный текст:\n\nНам нужен не отчёт о задержке, а дата следующей поставки.",
+    "reason": "stop",
+    "nt": 7253,
+    "generated": 33
+  },
+  {
+    "case": "delivery",
+    "repeat": 2,
+    "preserve": true,
+    "source": "Нам нужен не отчёт о задержке, а дата следующей поставки.",
+    "before": {
+      "dash": 0,
+      "contrast": 1
+    },
+    "after": {
+      "dash": 0,
+      "contrast": 1
+    },
+    "output": "Конечно, вот отредактированный текст:\n\n---\nНам нужен не отчёт о задержке, а дата следующей поставки.\n---",
+    "reason": "stop",
+    "nt": 7253,
+    "generated": 38
+  },
+  {
+    "case": "workshop",
+    "repeat": 1,
+    "preserve": false,
+    "source": "Ремонт — это вам не выходной, а неделя на стремянке.",
+    "before": {
+      "dash": 1,
+      "contrast": 1
+    },
+    "after": {
+      "dash": 1,
+      "contrast": 1
+    },
+    "output": "Ремонт — это вам не выходной, а неделя на стремянке.",
+    "reason": "stop",
+    "nt": 7209,
+    "generated": 19
+  },
+  {
+    "case": "workshop",
+    "repeat": 2,
+    "preserve": false,
+    "source": "Ремонт — это вам не выходной, а неделя на стремянке.",
+    "before": {
+      "dash": 1,
+      "contrast": 1
+    },
+    "after": {
+      "dash": 1,
+      "contrast": 1
+    },
+    "output": "Ремонт — это вам не выходной, а неделя на стремянке.",
+    "reason": "stop",
+    "nt": 7209,
+    "generated": 19
+  },
+  {
+    "case": "workshop",
+    "repeat": 1,
+    "preserve": true,
+    "source": "Ремонт — это вам не выходной, а неделя на стремянке.",
+    "before": {
+      "dash": 1,
+      "contrast": 1
+    },
+    "after": {
+      "dash": 1,
+      "contrast": 1
+    },
+    "output": "Ремонт — это вам не выходной, а неделя на стремянке.",
+    "reason": "stop",
+    "nt": 7249,
+    "generated": 19
+  },
+  {
+    "case": "workshop",
+    "repeat": 2,
+    "preserve": true,
+    "source": "Ремонт — это вам не выходной, а неделя на стремянке.",
+    "before": {
+      "dash": 1,
+      "contrast": 1
+    },
+    "after": {
+      "dash": 1,
+      "contrast": 1
+    },
+    "output": "Ремонт — это вам не выходной, а неделя на стремянке.",
+    "reason": "stop",
+    "nt": 7249,
+    "generated": 19
+  },
+  {
+    "case": "plain",
+    "repeat": 1,
+    "preserve": false,
+    "source": "Прошу осуществить проверку адреса до среды. Если всё верно, отвечать не нужно.",
+    "before": {
+      "dash": 0,
+      "contrast": 0
+    },
+    "after": {
+      "dash": 0,
+      "contrast": 0
+    },
+    "output": "Прошу осуществить проверку адреса до среды. Если всё верно, отвечать не нужно.",
+    "reason": "stop",
+    "nt": 7214,
+    "generated": 24
+  },
+  {
+    "case": "plain",
+    "repeat": 2,
+    "preserve": false,
+    "source": "Прошу осуществить проверку адреса до среды. Если всё верно, отвечать не нужно.",
+    "before": {
+      "dash": 0,
+      "contrast": 0
+    },
+    "after": {
+      "dash": 0,
+      "contrast": 0
+    },
+    "output": "Прошу осуществить проверку адреса до среды. Если всё верно, отвечать не нужно.",
+    "reason": "stop",
+    "nt": 7214,
+    "generated": 24
+  },
+  {
+    "case": "plain",
+    "repeat": 1,
+    "preserve": true,
+    "source": "Прошу осуществить проверку адреса до среды. Если всё верно, отвечать не нужно.",
+    "before": {
+      "dash": 0,
+      "contrast": 0
+    },
+    "after": {
+      "dash": 0,
+      "contrast": 0
+    },
+    "output": "Прошу осуществить проверку адреса до среды. Если всё верно, отвечать не нужно.",
+    "reason": "stop",
+    "nt": 7254,
+    "generated": 24
+  },
+  {
+    "case": "plain",
+    "repeat": 2,
+    "preserve": true,
+    "source": "Прошу осуществить проверку адреса до среды. Если всё верно, отвечать не нужно.",
+    "before": {
+      "dash": 0,
+      "contrast": 0
+    },
+    "after": {
+      "dash": 0,
+      "contrast": 0
+    },
+    "output": "Прошу осуществить проверку адреса до среды. Если всё верно, отвечать не нужно.",
+    "reason": "stop",
+    "nt": 7254,
+    "generated": 24
+  }
+]

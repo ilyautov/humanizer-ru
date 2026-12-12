@@ -42,6 +42,7 @@ jobs:
         run: |
           python scripts/test_scan.py
           python scripts/test_facts_numbers.py
+          python scripts/test_editorial.py
 
       - name: Гейт CI и MCP-сервер (test_scan_gate, test_mcp_server)
         run: |
@@ -135,6 +136,11 @@ jobs:
         run: python scripts/check_workshop_build.py
       - name: Паритет браузерного сканера с Python (test_web_parity)
         run: python scripts/test_web_parity.py
+      - name: Проверка сравнения и подготовки к отправке в Chromium
+        run: |
+          python -m pip install playwright==1.60.0
+          python -m playwright install --with-deps chromium
+          python scripts/test_editor_browser.py --unpacked
 
   # Тесты сканера на других версиях Python. Пакет обещает requires-python >= 3.10,
   # action ставит 3.12, основной job гоняет 3.11. Остальные гейты не зависят от

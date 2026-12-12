@@ -565,6 +565,16 @@
     return { score: final, band: band(final), penalties, notes, unmeasured, effectiveBans: effBans, mutedMarkers: markers };
   }
 
+  function readiness(text, lexical) {
+    const hits = [];
+    for (const [kind, pattern] of Object.entries(R.readiness || {})) {
+      for (const [start, end] of findAll(lexical, pattern, false, "gimu")) {
+        hits.push({ kind, start, end, text: text.slice(start, end) });
+      }
+    }
+    return hits.sort((a, b) => a.start - b.start);
+  }
+
   function humanizerScan(text, genre) {
     genre = genre || null;
     const lexical = maskForeign(text);
@@ -575,14 +585,17 @@
     const sc = cleanlinessScore(rep, genre);
     return {
       score: sc.score, band: sc.band, penalties: sc.penalties, notes: sc.notes,
-      unmeasured: sc.unmeasured,
+      unmeasured: sc.unmeasured, readiness: readiness(text, lexical),
       hard_bans: rep.hardBans, effective_bans: sc.effectiveBans, markers: rep.markers, muted_markers: sc.mutedMarkers,
       rhythm: rh, structure: rep.structure, lexical: rep.lexical, repeats: rep.repeats, words: rh.words, genre,
     };
   }
 
   // Bounded numeric comparison, also used by the before/after UI.
-  function numericFacts(text) {
+  const timePattern = new RegExp("^" + R.time_pattern, "iu");
+  const timeLabels = Object.entries({...R.time_units, ...R.day_kind})
+    .map(([label, pattern]) => [label, new RegExp("^(?:" + pattern + ")$", "iu")]);
+  function numericFacts(text, {durations} = {}) {
     const out = new Map();
     const numbers = /(?<![A-Za-z0-9_])[-+−]?(?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+)(?:[.,:/-]\d+)*/gu;
     const unitPattern = /^\s*(%|процентн[а-яё]*\s+пункт[а-яё]*|процент(?:а|ов|у|ом|е|ы|ам|ами|ах)?|₽|руб(?:\.|л[а-яё]*)?|млн\.?|миллион[а-яё]*|млрд\.?|миллиард[а-яё]*|тыс\.?|тысяч[а-яё]*)(?![а-яёa-z])/iu;
@@ -600,7 +613,18 @@
         units.push(unit); end += u[0].length;
         if (unit === '%' || unit === 'п.п.' || unit === 'руб') break;
       }
-      if (units.length) out.set('величина:' + value + ' ' + units.join(' '), text.slice(m.index,end));
+      const duration = !units.length && timePattern.exec(text.slice(end));
+      if (duration) {
+        for (const part of duration.slice(1)) {
+          if (part) units.push(timeLabels.find(([, rx]) => rx.test(part))[0]);
+        }
+        end += duration[0].length;
+      }
+      if (units.length) {
+        const key = 'величина:' + value + ' ' + units.join(' ');
+        out.set(key, text.slice(m.index, end));
+        if (duration && durations) durations.set(key, {start: m.index, end});
+      }
     }
     return out;
   }

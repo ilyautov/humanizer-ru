@@ -52,6 +52,7 @@
     renderStory();
     const input = el('audit-input'), genre = el('genre'), afterInput = el('after-input');
     let reportText = '';
+    let compareReport = '';
     let toastTimer;
     let scanTimer;
     let spans = [];
@@ -66,14 +67,18 @@
     } }
     const russian = (text) => humanizerIsRussian(text);
     function showPanel(which) { el('empty-result').hidden = which !== 'empty'; el('lang-note').hidden = which !== 'lang'; el('result-content').hidden = which !== 'result'; }
-    function invalidate() { reportText = ''; el('char-count').textContent = `${input.value.length.toLocaleString('ru-RU')} / 30 000`; el('compare-result').textContent = ''; }
+    function clearComparison() {
+        compareReport = '';
+        el('compare-result').replaceChildren();
+    }
+    function invalidate() { reportText = ''; el('char-count').textContent = `${input.value.length.toLocaleString('ru-RU')} / 30 000`; clearComparison(); }
     // Проверка сама: сразу после вставки и через полсекунды после набора, как на странице-инструменте.
     function schedule(delay) { window.clearTimeout(scanTimer); scanTimer = window.setTimeout(() => scan(false), delay); }
     input.addEventListener('input', () => { invalidate(); schedule(500); });
     input.addEventListener('paste', () => schedule(0));
     genre.addEventListener('change', () => { invalidate(); if (input.value.trim())
         scan(false); });
-    afterInput.addEventListener('input', () => el('compare-result').textContent = '');
+    afterInput.addEventListener('input', clearComparison);
     // Края подсветки тянем до границы слова только для показа: счёт не меняется.
     const wordEnd = (text, b) => { while (b < text.length && /[\p{L}\p{M}]/u.test(text[b]))
         b++; return b; };
@@ -154,6 +159,7 @@
             const r = humanizerScan(text, genre.value);
             showPanel('result');
             el('scan-score').textContent = String(r.score);
+            const readiness = H.renderReadiness(el('workshop-readiness'), r, input);
             const bandKey = H.bandOf(r), band = el('score-band');
             band.textContent = bandKey === 'good' ? 'МАЛО МАРКЕРОВ' : bandKey === 'warn' ? 'ЕСТЬ ЧТО ПОПРАВИТЬ' : 'МНОГО МАРКЕРОВ';
             band.dataset.band = bandKey === 'warn' ? 'mid' : bandKey;
@@ -196,7 +202,7 @@
                 }
             }
             const gap = H.unmeasuredLine(r);
-            reportText = `humanizer-ru / жанр: ${genre.selectedOptions[0].textContent}\nЧистота: ${r.score}/100\n` + unique.map(({ s, n }) => `${spanTitle(s)}: ${n}`).join('\n') + '\nШтрафы:\n' + r.penalties.map(p => `${H.humanReason(p.reason)}: ${p.points}`).join('\n') + (gap ? '\n' + gap : '') + '\nБалл не определяет авторство и не подтверждает сохранение смысла.';
+            reportText = `humanizer-ru / жанр: ${genre.selectedOptions[0].textContent}\nБалл стиля: ${r.score}/100\n` + (readiness ? readiness + '\n' : '') + unique.map(({ s, n }) => `${spanTitle(s)}: ${n}`).join('\n') + '\nШтрафы:\n' + r.penalties.map(p => `${H.humanReason(p.reason)}: ${p.points}`).join('\n') + (gap ? '\n' + gap : '') + '\nБалл не определяет авторство и не подтверждает сохранение смысла.';
         }
         catch {
             toast('Сканер не запустился. Обновите страницу или используйте CLI.');
@@ -208,7 +214,7 @@
     el('load-example').addEventListener('click', () => { input.value = cases[currentCase].before; genre.value = cases[currentCase].genre; invalidate(); scan(true); });
     el('clear-button').addEventListener('click', () => { input.value = ''; afterInput.value = ''; invalidate(); showPanel('empty'); input.focus(); });
     el('copy-report').addEventListener('click', () => { if (reportText)
-        void copy(reportText); });
+        void copy([reportText, compareReport].filter(Boolean).join('\n\n')); });
     // «Полный разбор» открывает тот же текст на странице-инструменте: черновик
     // кладётся в localStorage этого браузера по явному клику, как там же делает «Очистить».
     el('full-review').addEventListener('click', () => { if (!input.value.trim())
@@ -216,24 +222,28 @@
         localStorage.setItem('humanizer-ru:draft', JSON.stringify({ text: input.value, genre: genre.value === 'marketing' ? '' : genre.value, after: afterInput.value }));
     }
     catch { /* хранилище закрыто: страница откроется пустой */ } });
-    // Полная проверка фактов из facts.js (числа, имена, месяцы, ссылки, кванторы), как в расширении; без неё только числа.
-    function factsOf(before, after) {
-        if (typeof humanizerFacts !== 'undefined' && humanizerFacts)
-            return humanizerFacts.factsDiff(before, after);
-        const x = humanizerNumericFacts(before), y = humanizerNumericFacts(after);
-        return { lost: [...x].filter(([k]) => !y.has(k)).map(([, v]) => v), added: [...y].filter(([k]) => !x.has(k)).map(([, v]) => v), claimsAdded: [], kept: [...x].filter(([k]) => y.has(k)).length, total: x.size };
-    }
     el('compare-button').addEventListener('click', () => {
-        if (!input.value.trim() || !afterInput.value.trim()) {
-            el('compare-result').textContent = 'Для сравнения нужны исходник и правка.';
+        const result = el('compare-result'), before = input.value, after = afterInput.value;
+        clearComparison();
+        if (!before.trim() || !after.trim()) {
+            result.textContent = 'Для сравнения нужны исходник и правка.';
             return;
         }
-        if (!russian(input.value) || !russian(afterInput.value)) {
-            el('compare-result').textContent = 'Обе версии должны быть на русском языке.';
+        if (!russian(before) || !russian(after)) {
+            result.textContent = 'Обе версии должны быть на русском языке.';
             return;
         }
-        const a = humanizerScan(input.value, genre.value), b = humanizerScan(afterInput.value, genre.value), fd = factsOf(input.value, afterInput.value), lost = fd.lost, added = [...fd.added, ...fd.claimsAdded];
-        el('compare-result').textContent = `Чистота: ${a.score} → ${b.score}/100.\n` + (lost.length ? `Пропало: ${[...new Set(lost)].join('; ')}.\n` : '') + (added.length ? `Появилось: ${[...new Set(added)].join('; ')}.\n` : '') + (!lost.length && !added.length ? 'В числах, именах, датах и ссылках различий не найдено.\n' : 'Проверьте, намеренно ли изменены значения.\n') + 'Сохранение смысла не проверено. Сверьте, к чему относятся числа, и не пропали ли условия.';
+        if (!reportText)
+            scan(false);
+        const a = humanizerScan(before, genre.value), b = humanizerScan(after, genre.value);
+        const comparison = H.compareFacts(before, after);
+        const score = document.createElement('p');
+        score.textContent = `Балл стиля: ${a.score} → ${b.score}/100.`;
+        const readiness = document.createElement('section');
+        readiness.className = 'editor-readiness';
+        const readinessReport = H.renderReadiness(readiness, b, afterInput);
+        result.append(H.renderComparison(comparison), readiness, score);
+        compareReport = [comparison.report, readinessReport, score.textContent].filter(Boolean).join('\n');
     });
     const installs = {
         skill: { label: 'ОДНА КОМАНДА', title: 'Добавьте скилл своему агенту.', description: 'Установщик предложит доступные агенты и место установки. Нужен Node.js с npx.', command: 'npx skills add ilyautov/humanizer-ru', task: '«Отредактируй этот текст. Убери канцелярит, сохрани факты, оговорки и мой тон».' },

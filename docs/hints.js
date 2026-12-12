@@ -8,7 +8,7 @@
 // API: globalThis.humanizerHints = { HINTS, BAN_HINTS, HUMAN_REASONS,
 //   STRUCT_HINTS, NOT_RUSSIAN, num, plural, ruleName, humanReason,
 //   structHint, penaltyCategory, hintFor, kindLabel, bandOf, genreNote, unmeasuredLine,
-//   nextLine }.
+//   nextLine, compareFacts, renderComparison, renderReadiness }.
 (function () {
   "use strict";
 
@@ -47,9 +47,10 @@
   };
 
   // Что делать со штрафом за структуру: у него нет подсвеченного оборота.
+  const PARAGRAPH_HINT = "Разделите абзац при смене мысли или объедините соседние, если они говорят об одном.";
   const STRUCT_HINTS = [
     [/^ровный ритм/, "Разбейте длинное предложение или склейте два коротких."],
-    [/^ровные абзацы/, "Пусть один абзац будет вдвое короче соседнего."],
+    [/^ровные абзацы/, PARAGRAPH_HINT],
     [/^лексическое разнообразие/, "Где подобран синоним, верните то же слово или «он», «это»."],
     [/^листикл/, "Часть пунктов перескажите абзацем."],
   ];
@@ -142,22 +143,112 @@
   // Одна строка «что делать дальше» под баллом.
   function nextLine(band, hasSpans, r) {
     if (!hasSpans) {
-      if (!r.penalties.length) return r.words < 100 ? `Чисто. На ${num(r.words, "слове", "словах", "словах")} это ещё мало что значит: проверьте текст целиком.` : "Чисто: следы ИИ не мешают.";
+      if (!r.penalties.length) return "Совпадений со стилевыми правилами нет. Прочитайте текст целиком.";
       const reasons = r.penalties.map((p) => p.reason).join(" ");
       if (/ровный ритм/.test(reasons)) return "Обороты не найдены. Предложения почти одной длины: разбейте длинное или склейте два коротких.";
       if (/лексическое разнообразие/.test(reasons)) return "Обороты не найдены. Слова почти не повторяются, так чаще пишут модели: где подобран синоним, верните то же слово или «он», «это».";
-      if (/ровные абзацы/.test(reasons)) return "Обороты не найдены. Абзацы одной длины: пусть один будет вдвое короче соседнего.";
+      if (/ровные абзацы/.test(reasons)) return `Абзацы одной длины. ${PARAGRAPH_HINT}`;
       if (/листикл/.test(reasons)) return "Обороты не найдены. Слишком много списка: часть пунктов перескажите абзацем.";
       return "Обороты не найдены, штраф только за структуру.";
     }
     if (band === "bad") return "Начните с красного: уберите оборот или скажите то же конкретно. Потом жёлтое.";
     if (band === "warn") return "Точечная правка: пройдитесь по подчёркнутому, структуру не трогайте.";
-    return "Следы ИИ не мешают. Подчёркнутое можно поправить, но это уже вкус.";
+    return "Сверьте выделенные обороты по смыслу.";
+  }
+
+  // Одни и те же строки для экрана сравнения и буфера обмена.
+  function compareFacts(before, after) {
+    const title = "Проверка фактов";
+    const warnings = [];
+    let fd;
+    try { fd = globalThis.humanizerFacts?.factsDiff(before, after); }
+    catch { /* При сбое модуля доступно сравнение баллов. */ }
+    const describe = (values) => [...new Set(values)].join(", ");
+    if (!fd) {
+      warnings.push("Проверка фактов недоступна.");
+    } else {
+      if (fd.swapped.length) warnings.push(`Могли поменяться местами: ${describe(fd.swapped)}. Сверьте суммы и получателей с исходником.`);
+      if (fd.lost.length) warnings.push(`Пропало из исходника: ${describe(fd.lost)}.`);
+      if (fd.added.length) warnings.push(`Появилось в правке: ${describe(fd.added)}.`);
+      if (fd.claimsAdded.length) warnings.push(`Новые обобщения и цитаты: ${describe(fd.claimsAdded)}.`);
+      warnings.push(...new Set(fd.review || []));
+    }
+    let summary = "";
+    if (fd && !warnings.length) {
+      summary = fd.total
+        ? "Среди распознанных элементов различий не найдено."
+        : "Сканер не нашёл элементов для автоматической сверки.";
+    }
+    const limit = fd
+      ? (fd.swapped.length ? "Условия и сроки проверьте отдельно." : "Сверьте смысл, получателей, условия и сроки с исходником.")
+      : "Доступно сравнение стиля. Числа, имена, даты, ссылки, цитаты и смысл нужно сверить вручную.";
+    return { title, warnings, summary, limit, report: [title, ...warnings, summary, limit].filter(Boolean).join("\n") };
+  }
+
+  function renderComparison({ title, warnings, summary, limit }) {
+    const section = document.createElement("section");
+    section.className = warnings.length ? "comparison-facts warn" : "comparison-facts";
+    const heading = document.createElement("h3");
+    heading.textContent = title;
+    section.append(heading);
+    if (warnings.length) {
+      const list = document.createElement("ul");
+      for (const warning of warnings) {
+        const li = document.createElement("li");
+        li.textContent = warning;
+        list.append(li);
+      }
+      section.append(list);
+    }
+    const p = document.createElement("p");
+    p.textContent = [summary, limit].filter(Boolean).join(" ");
+    section.append(p);
+    return section;
+  }
+
+  const READINESS = {
+    placeholder: ["Поле для заполнения", "Подставьте проверенные данные. В шаблоне поле можно оставить."],
+    wrapper: ["Служебная реплика", "Уберите реплику, если она относится к работе с черновиком."],
+    note: ["Редакторская пометка", "Выполните указание и уберите пометку из отправляемого текста."],
+  };
+  function renderReadiness(container, report, input, beforeJump) {
+    const findings = report.readiness || [];
+    container.replaceChildren();
+    container.hidden = !findings.length;
+    if (!findings.length) return "";
+
+    const snapshot = input.value;
+    const title = document.createElement("h3");
+    title.textContent = "Перед отправкой";
+    const count = document.createElement("p");
+    count.textContent = num(findings.length, "место для проверки", "места для проверки", "мест для проверки");
+    const list = document.createElement("ul");
+    const lines = [];
+    for (const { kind, start, end, text } of findings) {
+      const [label, action] = READINESS[kind];
+      const li = document.createElement("li");
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = `${label} · «${text}»`;
+      btn.title = "Перейти к этому месту в тексте";
+      btn.addEventListener("click", () => {
+        if (input.value !== snapshot) return;
+        beforeJump?.();
+        input.focus({ preventScroll: true });
+        input.setSelectionRange(start, end);
+        input.scrollIntoView({ block: "nearest" });
+      });
+      li.append(btn, document.createTextNode(action));
+      list.append(li);
+      lines.push(`${label} · «${text}». ${action}`);
+    }
+    container.append(title, count, list);
+    return [title.textContent, count.textContent, ...lines].join("\n");
   }
 
   globalThis.humanizerHints = {
     HINTS, BAN_HINTS, HUMAN_REASONS, STRUCT_HINTS, NOT_RUSSIAN, GENERIC_BAN, GENERIC_MK,
     num, plural, ruleName, humanReason, structHint, penaltyCategory, hintFor, kindLabel, bandOf,
-    genreNote, unmeasuredLine, nextLine,
+    genreNote, unmeasuredLine, nextLine, compareFacts, renderComparison, renderReadiness,
   };
 })();

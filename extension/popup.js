@@ -24,7 +24,6 @@
   const RULES = globalThis.HUMANIZER_RULES || {};
   const CLEAN = (RULES.score && RULES.score.band_clean) || 85;
   const DASH_NAME = (RULES.score && RULES.score.em_dash_name) || "Длинное тире";
-  const facts = globalThis.humanizerFacts || null;
   // Подсказки, причины штрафов, жанровая строка: общий модуль с сайтом.
   const H = globalThis.humanizerHints;
 
@@ -181,7 +180,7 @@
     $("card").hidden = !queue.length;
     $("card-clean").hidden = !!queue.length;
     if (!queue.length) {
-      $("clean-title").textContent = verdictOf(band, r, spans);
+      $("clean-title").textContent = verdictOf(band, spans);
       $("clean-text").textContent = H.nextLine(band, spans.length > 0, r);
       return;
     }
@@ -212,9 +211,9 @@
 
   // --- Вердикт словами ------------------------------------------------------------
   const bandOf = H.bandOf;
-  const TAG = { good: "чисто", warn: "есть что поправить", bad: "много шаблонов" };
-  function verdictOf(band, r, spans) {
-    if (band === "good") return r.words < 100 && !spans.length ? "Чисто, но текста пока мало" : "Текст чистый";
+  const TAG = { good: "мало маркеров", warn: "есть маркеры", bad: "много маркеров" };
+  function verdictOf(band, spans) {
+    if (band === "good") return spans.length ? "Мало шаблонных оборотов" : "Шаблонных оборотов не найдено";
     if (band === "warn") return "Нужна точечная правка";
     return "Много шаблонных оборотов";
   }
@@ -273,11 +272,15 @@
     resultEl.className = band;
     countUp($("score"), r.score);
     $("band").textContent = TAG[band];
-    $("gauge").setAttribute("aria-label", `Чистота ${r.score} из 100`);
+    $("gauge").setAttribute("aria-label", `Балл стиля ${r.score} из 100`);
     // setTimeout, а не requestAnimationFrame: в неактивной вкладке rAF не тикает.
     setTimeout(() => { $("fill").style.transform = `scaleX(${r.score / 100})`; $("pin").style.left = `${r.score}%`; }, 30);
-    let verdict = verdictOf(band, r, spans);
+    let verdict = verdictOf(band, spans);
 
+    const readiness = H.renderReadiness($("popup-readiness"), r, textEl, () => {
+      openCompare(false);
+      setMode("edit");
+    });
     const pens = [...r.penalties].sort((a, b) => a.points - b.points);
     $("pens").innerHTML = pens.map((p) => reasonRow(p, r)).join("");
     $("pens").hidden = !pens.length;
@@ -299,15 +302,16 @@
     if (queue.length && band !== "good") verdict = `${num(queue.length, "замечание", "замечания", "замечаний")}, начните с первого`;
     $("verdict").textContent = verdict;
     renderCompare();
-    statusEl.textContent = `Балл чистоты ${r.score} из 100. ${verdict}.`;
+    statusEl.textContent = `Балл стиля ${r.score} из 100. ${verdict}.`;
 
     const bans = r.effective_bans.reduce((n, h) => n + h.count, 0);
     const marks = r.muted_markers.reduce((n, h) => n + h.count, 0);
     const found = new Map();
     for (const s of spans) { const k = `${kindLabel(s.kind)} / ${spanTitle(s)}`; found.set(k, (found.get(k) || 0) + 1); }
     lastReport = [
-      `humanizer-ru: чистота ${r.score}/100, ${verdict.toLowerCase()}`,
+      `humanizer-ru: балл стиля ${r.score}/100, ${verdict.toLowerCase()}`,
       `жанр: ${genreLabel()} / ${num(r.words, "слово", "слова", "слов")} / запретов ${bans}, маркеров ${marks}`,
+      readiness,
       pens.length ? "штрафы:\n" + pens.map((p) => `  ${String(p.points).padStart(4)}  ${humanReason(p.reason)}`).join("\n") : "штрафов нет",
       found.size ? "найдено:\n" + [...found].map(([k, n]) => `  ${k}${n > 1 ? ` ×${n}` : ""}`).join("\n") : "",
       gap,
@@ -336,13 +340,16 @@
   }
 
   // --- Промпт для правки ------------------------------------------------------------
-  // Принципы дословно по skills/humanizer-ru/SKILL.md: «удаляй, не дописывай»,
-  // факт-замок, запрет тире, «верни итоговый текст». Новых правил здесь нет.
+  // По мотивам skills/humanizer-ru/SKILL.md: «удаляй, не дописывай»,
+  // сверка фактов, запрет тире, «верни итоговый текст».
   const PROMPT_RULES = [
     "Удаляй, не дописывай. Оборот снимается удалением оболочки или перестройкой фразы из тех же слов. Эмоции, оценки, шутки, образы и частицы, которых нет в исходнике, в текст не идут.",
     "Не добавляй факты, которых в исходнике нет: цифры, исследования, кейсы, имена. В исходнике нет конкретики, а оборот пустой? Удали оборот. Выдуманная цифра хуже канцелярита.",
     "Числа, даты, имена, названия, проценты, единицы, условия и оговорки исходника переноси без искажений. Оговорка при факте («может быть», «часто», «обычно», «примерно») задаёт его точность и не снимается.",
-    "Без длинного тире. Длинное тире и короткое вне числовых диапазонов замени запятой, двоеточием, точкой или перестрой фразу.",
+    "Если дан запрос или отдельный источник, проверь, выполнена ли просьба, сохранены ли условия и сроки. Если источника нет, ограничься доступным текстом. Не добавляй за автора ответы на вопросы и обещания.",
+    "Перед отправкой проверь, нет ли служебных реплик, редакторских пометок и пустых полей. Если проверенных данных нет, сохрани поле для заполнения. В шаблоне оставь поля как есть.",
+    "Проверь, к какому действию относится каждый срок. Убирай повтор, только если остаются действие, условие, довод и интонация.",
+    "Не добавляй тире при правке. Сохрани осмысленное противопоставление и пунктуацию, которую просил оставить автор.",
     "Верни только итоговый текст: без вступления, балла, списка правок и пояснений.",
   ];
   // Фрагмент для промпта: от начала слова, без пунктуации по краям.
@@ -383,7 +390,7 @@
       "Правила:",
       ...PROMPT_RULES.map((x, i) => `${i + 1}. ${x}`),
       "",
-      `Что нашла проверка humanizer-ru (чистота ${r.score}/100, жанр: ${genreLabel()}):`,
+      `Что нашла проверка humanizer-ru (балл стиля ${r.score}/100, жанр: ${genreLabel()}):`,
       ...(found.length ? found : ["- шаблонных оборотов не найдено; правь только то, что мешает читателю."]),
       "",
       "Текст:",
@@ -412,7 +419,10 @@
     copyText.t = setTimeout(() => { copiedEl.hidden = true; }, 4000);
   }
   promptBtn.addEventListener("click", () => copyText(promptBtn, buildPrompt(), "Задание скопировано. Вставьте его в любой чат-бот, а ответ вставьте сюда кнопкой «Проверить исправленный текст»."));
-  copyBtn.addEventListener("click", () => copyText(copyBtn, lastReport + (lastCompareReport ? "\n" + lastCompareReport : ""), "Отчёт скопирован."));
+  copyBtn.addEventListener("click", () => {
+    if (cmpTimer !== null) renderCompare({ scroll: false });
+    copyText(copyBtn, [lastReport, lastCompareReport].filter(Boolean).join("\n"), "Отчёт скопирован.");
+  });
 
   // --- Было / стало ------------------------------------------------------------------
   let lastCompareReport = "";
@@ -433,8 +443,9 @@
     cmpEl.hidden = !open;
     cmpToggle.setAttribute("aria-expanded", String(open));
     if (open) renderCompare();
+    else lastCompareReport = "";
   }
-  function renderCompare() {
+  function renderCompare({ scroll = true } = {}) {
     lastCompareReport = "";
     if (cmpEl.hidden || !checked) return;
     const after = afterEl.value;
@@ -454,57 +465,35 @@
       const was = fb.has(k) ? fb.get(k).n : 0;
       if (v.n > was) fresh.push([v.label, v.n - was]);
     }
-    const sum = (xs) => xs.reduce((n, [, c]) => n + c, 0);
-    const fd = facts ? facts.factsDiff(checked.text, after) : null;
-    const risky = fd && (fd.added.length || fd.claimsAdded.length);
-    const swapped = fd && fd.swapped.length;
-    let lockText;
-    if (!fd) lockText = "Проверка фактов не загрузилась: сверьте числа и имена глазами.";
-    else if (swapped) lockText = "Числа на месте, но могли поменяться местами. Сверьте их с исходным текстом.";
-    else if (risky) lockText = "В исправленном тексте есть числа, имена или обобщения, которых не было в исходном. Проверьте, не выдуманы ли они: выдуманная цифра хуже канцелярита.";
-    else if (fd.lost.length) lockText = `Новых фактов нет, но часть исходных пропала: на месте ${fd.kept} из ${fd.total}. Проверьте, не ушёл ли смысл.`;
-    else if (fd.total) lockText = `Числа и имена исходного текста на месте (${fd.kept} из ${fd.total}), новых нет. Смысл сверьте глазами: совпадение чисел его не доказывает.`;
-    else lockText = "В исходном тексте нет чисел, имён и ссылок, сверять нечего.";
-    const lockRows = [];
-    if (swapped) lockRows.push(`<div class="cmp-block"><span class="cap">Могли поменяться местами</span>${chips(fd.swapped.map((x) => [x, 1]), "lost")}</div>`);
-    if (fd && fd.lost.length) lockRows.push(`<div class="cmp-block"><span class="cap">Пропало из исходного</span>${chips(fd.lost.map((x) => [x, 1]), "lost")}</div>`);
-    if (fd && fd.added.length) lockRows.push(`<div class="cmp-block"><span class="cap">Новое, чего не было</span>${chips(fd.added.map((x) => [x, 1]), "added")}</div>`);
-    if (fd && fd.claimsAdded.length) lockRows.push(`<div class="cmp-block"><span class="cap">Новые обобщения и цитаты</span>${chips(fd.claimsAdded.map((x) => [x, 1]), "added")}</div>`);
+    const comparison = H.compareFacts(checked.text, after);
     const bBand = bandOf(rBefore), aBand = bandOf(rAfter);
-    const verdict = d > 0 ? "Шаблонов стало меньше." : d < 0 ? "После правки шаблонов стало больше." : "Балл не изменился.";
-    const warnLock = risky || swapped || (fd && fd.lost.length) || !fd;
-    const lockHtml = `<div class="lock ${warnLock ? "warn" : ""}">
-        <span class="lock-title">Проверка фактов</span>
-        <p>${esc(lockText)}</p>
-        ${lockRows.join("")}
-      </div>`;
+    const verdict = d > 0 ? "Правка уменьшила штраф по правилам сканера." : d < 0 ? "Правка увеличила штраф по правилам сканера." : "Балл не изменился.";
     const wasHidden = cmpOut.hidden;
     cmpOut.hidden = false;
     const scoresHtml = `
-      <div class="cmp-scores" role="group" aria-label="Балл до и после">
+      <div class="cmp-scores" role="group" aria-label="Балл стиля до и после">
         <span class="cmp-score"><span class="cap">Было</span><b class="num z-${bBand}">${rBefore.score}</b></span>
         <svg class="cmp-arrow" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M4 10h11M11 5.5 15.5 10 11 14.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <span class="cmp-score"><span class="cap">Стало</span><b class="num z-${aBand}">${rAfter.score}</b></span>
         <span class="cmp-delta num ${d > 0 ? "up" : d < 0 ? "down" : ""}">${delta}</span>
       </div>
       <p class="cmp-verdict">${esc(verdict)}</p>`;
-    // Предупреждение о фактах идёт раньше поздравления с баллом.
     cmpOut.innerHTML = `
-      ${warnLock ? lockHtml + scoresHtml : scoresHtml + lockHtml}
+      <section class="editor-readiness" hidden></section>
+      ${scoresHtml}
       ${fresh.length ? `<div class="cmp-block"><span class="cap">Новые шаблоны в правке</span>${chips(fresh, "added")}</div>` : ""}
       ${stayed.length ? `<div class="cmp-block"><span class="cap">Что осталось</span>${chips(stayed, "")}</div>` : ""}
       ${gone.length ? `<details class="cmp-block why"><summary>Какие шаблоны ушли</summary>${chips(gone, "gone")}</details>` : ""}
       <div class="row"><button type="button" id="adopt" class="btn btn-sm">Заменить исходный текст исправленным</button></div>`;
-    // Балл и факт-замок должны попасть в экран попапа, а не остаться под сгибом.
-    if (wasHidden) cmpOut.querySelector(".lock").scrollIntoView({ block: "nearest" });
+    const readiness = H.renderReadiness(cmpOut.querySelector(".editor-readiness"), rAfter, afterEl);
+    const factBlock = H.renderComparison(comparison);
+    cmpOut.prepend(factBlock);
+    if (scroll && wasHidden) factBlock.scrollIntoView({ block: "nearest" });
     lastCompareReport = [
-      `правка: было ${rBefore.score}, стало ${rAfter.score} (${delta.replace("−", "-")})`,
+      comparison.report, readiness,
+      `Балл стиля: было ${rBefore.score}, стало ${rAfter.score} (${delta.replace("−", "-")})`,
       gone.length ? `  ушли: ${gone.map(([l, n]) => l + (n > 1 ? ` ×${n}` : "")).join(", ")}` : "",
       fresh.length ? `  появились: ${fresh.map(([l, n]) => l + (n > 1 ? ` ×${n}` : "")).join(", ")}` : "",
-      fd && fd.lost.length ? `  факт-замок, пропало: ${fd.lost.join(", ")}` : "",
-      fd && fd.added.length ? `  факт-замок, появилось: ${fd.added.join(", ")}` : "",
-      fd && fd.claimsAdded.length ? `  факт-замок, новый квантор: ${fd.claimsAdded.join(", ")}` : "",
-      fd && !risky && !fd.lost.length && fd.total ? `  проверка фактов: совпало ${fd.kept}/${fd.total}, смысл не проверен` : "",
     ].filter(Boolean).join("\n");
   }
   cmpToggle.addEventListener("click", () => {
@@ -520,8 +509,13 @@
   });
   let cmpTimer = null;
   afterEl.addEventListener("input", () => {
+    lastCompareReport = "";
     clearTimeout(cmpTimer);
-    cmpTimer = setTimeout(() => { renderCompare(); if (checked) store.set("local", "last", { text: checked.text, after: afterEl.value }); }, 250);
+    cmpTimer = setTimeout(() => {
+      cmpTimer = null;
+      renderCompare();
+      if (checked) store.set("local", "last", { text: checked.text, after: afterEl.value });
+    }, 250);
   });
 
   // --- События ввода --------------------------------------------------------------

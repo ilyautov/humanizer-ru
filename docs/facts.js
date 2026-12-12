@@ -31,19 +31,24 @@
   }
   function extractFacts(text) {
     const hard = new Map(), claims = new Map(); // ключ → как показать
-    for (const m of text.matchAll(URL_RE)) {
+    // Сначала код, иначе URL захватит закрывающую кавычку и скроет текст
+    // до следующей вставки кода. Длину маски сохраняем для позиций чисел.
+    for (const m of text.matchAll(CODE_RE)) hard.set("код:" + m[1].trim(), "`" + m[1].trim() + "`");
+    const blank = match => "·".repeat(match.length);
+    const withoutCode = text.replace(CODE_RE, blank);
+    for (const m of withoutCode.matchAll(URL_RE)) {
       const url = m[0].replace(/^https?:\/\/(?:www\.)?/, "").replace(/[.,;:]+$/, "").toLowerCase().replace(/\/+$/, "");
       hard.set("ссылка:" + url, url);
     }
-    for (const m of text.matchAll(CODE_RE)) hard.set("код:" + m[1].trim(), "`" + m[1].trim() + "`");
-    const body = text.replace(CODE_RE, " ").replace(URL_RE, " ");
+    const body = withoutCode.replace(URL_RE, blank);
+    const durations = new Map();
     for (const m of body.matchAll(MONTH_RE)) hard.set("месяц:" + (m[2] || m[3] || m[4]).toLowerCase(), m[1]);
     for (const m of body.matchAll(CLAIM_PHRASE_RE)) claims.set("утверждение:" + m[1].toLowerCase().replace(/ё/g, "е"), m[1]);
     // Числа целиком, с единицами («1,5» не равно «15», проценты не равны
     // процентным пунктам): humanizerNumericFacts из scan.js, как в facts.py.
     const numeric = globalThis.humanizerNumericFacts;
-    if (numeric) for (const [key, value] of numeric(body)) hard.set(key, value);
-    const starts = sentenceStarts(body);
+    if (numeric) for (const [key, value] of numeric(body, {durations})) hard.set(key, value);
+    const starts = sentenceStarts(body), initials = new Set();
     for (const m of body.matchAll(TOKEN_RE)) {
       const tok = m[0], at = m.index;
       if (/^\d/.test(tok)) {
@@ -57,9 +62,11 @@
       if (CLAIM_RE.test(low)) { claims.set("утверждение:" + stem(low), tok); continue; }
       if (!/^[A-ZА-ЯЁ]/.test(tok)) continue;
       if (/^[A-Za-z]/.test(tok)) { hard.set("имя:" + low, tok); continue; }
-      if (!starts.has(at)) hard.set("имя:" + stem(low), tok);
+      // В начале предложения сверяем только имена, уже известные из другой версии.
+      if (starts.has(at)) initials.add("имя:" + stem(low));
+      else hard.set("имя:" + stem(low), tok);
     }
-    return { hard, claims };
+    return { hard, claims, initials, durations };
   }
   // Цитаты от трёх слов сверяются целиком, как _quotes в facts.py.
   function quotes(text) {
@@ -80,7 +87,7 @@
     const seen = new Map(), alone = new Map();
     if (!numeric) return alone;
     const lead = /^[ \t]*(?:(?:\d{1,3}[.)]|[^\p{L}\p{N}_\s«"'(\[])[ \t]*)*/gmu;
-    const body = text.replace(lead, "").replace(URL_RE, " ").replace(CODE_RE, " ");
+    const body = text.replace(lead, "").replace(CODE_RE, " ").replace(URL_RE, " ");
     for (const part of body.split(/,(?!\d)|:(?!\d)|;|\n|[.!?…]+(?=\s|$)|\s(?:и|а|но)\s/i)) {
       const numbers = [...numeric(part)].map(([k]) => k).filter((k) => k.startsWith("число:")).map((k) => k.slice(6));
       for (const n of numbers) seen.set(n, (seen.get(n) || 0) + 1);
@@ -115,16 +122,52 @@
     for (const [x, y] of moved) if (moved.has(y)) pairs.add([x, y].sort().join(" и "));
     return [...pairs].sort();
   }
+  function reviewSpans(before, after) {
+    const texts = [before, after];
+    const masked = texts.map(globalThis.humanizerScanInternals.maskForeign);
+    const changes = [];
+    for (const [kind, pattern] of Object.entries(globalThis.HUMANIZER_RULES.review)) {
+      const groups = masked.map(body => Array.from(body.matchAll(new RegExp(pattern, "giu")), m => {
+        const tail = m.index + m[0].length;
+        const left = body.slice(Math.max(0, m.index - 38), m.index).split(/[.!?\n]/).pop().trimStart();
+        const right = body.slice(tail, tail + 46).split(/[.!?\n]/)[0].trimEnd();
+        const start = m.index - left.length, end = tail + right.length;
+        return { start, end, snippet: body.slice(start, end) };
+      }));
+      if (groups[0].length === groups[1].length) continue;
+      const side = Number(groups[1].length > groups[0].length);
+      const other = new Set(groups[1 - side].map(x => x.snippet));
+      const {start, end} = groups[side].find(x => !other.has(x.snippet)) || groups[side][0];
+      changes.push({kind, side: side ? "after" : "before", start, end,
+        text: texts[side].slice(start, end), before: groups[0].length, after: groups[1].length});
+    }
+    return changes;
+  }
+  function describeReview(item) {
+    const side = item.side === "before" ? "исходник" : "правка";
+    return "Сверьте фрагмент (" + side + ") «" + item.text + "». Изменился маркер «" +
+      item.kind + "» (" + item.before + " → " + item.after + ").";
+  }
   function factsDiff(before, after) {
     const a = extractFacts(before), b = extractFacts(after);
     const qa = quotes(before), qb = quotes(after);
-    const lost = [...a.hard].filter(([k]) => !b.hard.has(k)).map(([, v]) => v)
+    const lost = [...a.hard].filter(([k]) => !b.hard.has(k) && !b.initials.has(k)).map(([, v]) => v)
       .concat([...qa].filter((q) => !qb.has(q)).map((q) => `цитата «${q}»`));
-    const added = [...b.hard].filter(([k]) => !a.hard.has(k)).map(([, v]) => v);
+    const added = [...b.hard].filter(([k]) => !a.hard.has(k) && !a.initials.has(k)).map(([, v]) => v);
     const claimsAdded = [...b.claims].filter(([k]) => !a.claims.has(k)).map(([, v]) => v)
       .concat([...qb].filter((q) => !qa.has(q)).map((q) => `цитата «${q}»`));
-    const kept = [...a.hard].filter(([k]) => b.hard.has(k)).length;
-    return { lost, added, claimsAdded, swapped: numberSwaps(before, after), kept, total: a.hard.size };
+    const kept = [...a.hard].filter(([k]) => b.hard.has(k) || b.initials.has(k)).length;
+    const review_spans = reviewSpans(before, after);
+    // Длительности уже показаны в lost/added. Сохраняем позиции без повторных предупреждений.
+    const review = review_spans.map(describeReview);
+    for (const [side, text, source, other] of [["before", before, a, b], ["after", after, b, a]]) {
+      for (const [key, {start, end}] of source.durations) {
+        if (!other.durations.has(key)) review_spans.push({kind: "длительность", side, start, end,
+          text: text.slice(start, end), before: Number(side === "before"), after: Number(side === "after")});
+      }
+    }
+    return { lost, added, claimsAdded, review_spans, review,
+      swapped: numberSwaps(before, after), kept, total: a.hard.size };
   }
 
   globalThis.humanizerFacts = { extractFacts, factsDiff };
