@@ -107,26 +107,43 @@
   function plainFor(text, a, b) {
     if (a && !/\s/u.test(text[a - 1])) return;
     const upper = text[a] === "Д";
-    if (upper && !sentenceStart(text, a)) return;
+    const startsSentence = sentenceStart(text, a);
+    if (upper && !startsSentence) return;
     const noun = /^ [а-яё]+(?=$|\s|[.,!?:;](?:\s|$))/u.exec(text.slice(b));
     if (!noun) return;
     const phrase = text[a].toLowerCase() + text.slice(a + 1, b) + noun[0];
     const after = plainPhrases.get(phrase);
     if (!after) return;
-    const left = text.slice(0, a);
-    if (phrase === "данную технологию" && !/(?:^|\s)[Вв] $/u.test(left)) return;
-    // Причастие с зависимыми словами сохраняет смысл «кто-то дал».
-    if (/(?:^|\s)(?:ранее|заранее|вчера|мной|мною|нами|вами|ими|ему|ей|мне|нам|вам) $/iu.test(left)) return;
+    // Внутри предложения нужен явный контекст. Одного «что» недостаточно:
+    // «только что данное решение» сохраняет смысл «кто-то дал».
+    const left = text.slice(0, a).trimEnd();
+    if (phrase === "данную технологию") {
+      if (!/(?:^|\s)[Вв]$/u.test(left)) return;
+    } else if (!startsSentence && !/,\s+что$/u.test(left)) {
+      if (phrase !== "данного исследования" ||
+          !/(?:^|\s)(?:\*\*)?(?:актуальность|цель|результаты|задачи|методы|предмет|объект)(?:\*\*)?$/iu.test(left)) return;
+    }
     return replacement(text, "plain", a, b, upper ? after[0].toUpperCase() + after.slice(1) : after);
   }
 
-  // Само слово «момент» встречается и в технических терминах. Берём
-  // только явное начало сообщения о текущем состоянии.
+  // Проверяем и подлежащее, и сказуемое. За «на данный момент я» может
+  // следовать «обратил внимание вчера», где речь о конкретном эпизоде.
+  const currentStates = [
+    /^(?:заказ|товар|проект|ответ|доступ) (?:готов|доступен|отправлен|открыт)$/u,
+    /^(?:доставка|заявка|посылка|работа) (?:готова|доступна|отправлена|завершена)$/u,
+    /^(?:письмо|всё) (?:готово|доступно|отправлено)$/u,
+    /^(?:сервис|сайт|магазин|офис|команда|система|всё) работает$/u,
+    /^мы (?:жд[её]м|работаем|готовим|проверяем|обрабатываем|ожидаем)$/u,
+    /^я (?:жду|работаю|готовлю|проверяю|обрабатываю|ожидаю)$/u,
+  ];
+
   function nowFor(text, a, b) {
     const prefix = /(?:На|В) $/u.exec(text.slice(0, a));
     if (!prefix || !sentenceStart(text, prefix.index) || /(?:^|\n)\s*\d+\.\s+$/u.test(text.slice(0, prefix.index))) return;
-    const start = /^( момент) (?:я|мы|вы|ты|он|она|они|у|в|на|всё|все|заказ|доставка|заявка|посылка|письмо|товар|сервис|сайт|магазин|офис|проект|работа|команда|ответ|доступ|система) [а-яё]+(?=$|\s|[.,!?:;](?:\s|$))/u.exec(text.slice(b));
-    if (start) return replacement(text, "now", prefix.index, b + start[1].length, "Сейчас");
+    const clause = /^ момент ([а-яё]+ [а-яё]+)(?=$|\s|[.,!?:;](?:\s|$))/u.exec(text.slice(b));
+    if (clause && currentStates.some(pattern => pattern.test(clause[1]))) {
+      return replacement(text, "now", prefix.index, b + " момент".length, "Сейчас");
+    }
   }
 
   // Не удаляем произвольный хвост после «Хотите, чтобы я». Проверяем и
