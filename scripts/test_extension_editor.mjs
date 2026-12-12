@@ -716,6 +716,29 @@ test('Служебные реплики. Неоднозначные случаи
 
 const shortOffer = 'Хотите, чтобы я сократил текст?';
 
+for (const [question, type] of [[shortOffer, 'offer'], ['Хотите, я сделаю короткую версию?', 'closing']]) {
+  test(type + '. Указание сохранить последний вопрос, строку или абзац исключает удаление', () => {
+    for (const instruction of [
+      'Примечание для редактора:\nСохраните последний вопрос дословно.',
+      'Заказчик просил оставить последнюю фразу.',
+      'Последнюю строку не трогайте!',
+      'Не удаляйте финальный абзац.\r\n\r\n📮 Заказ готов.',
+      'Оставьте, пожалуйста, следующее предложение без изменений.',
+      'Заключительную реплику сохранить.',
+      'Последний вопрос оставляем.',
+      'Последнюю строку не редактируйте.',
+    ]) {
+      const s = create(instruction + '\n\n' + question);
+      assert.ok(s.select(s.queue.findIndex(f => f.a === s.text.indexOf(question))));
+      assert.equal(s.current.proposal, undefined, instruction);
+      assert.equal(s.accept(s.current), false);
+      assert.equal(s.text, s.original);
+    }
+    const s = create('Пара замечаний:\nСохраните номер заказа. Последний вопрос решим завтра.\n\n' + question);
+    assert.equal(s.queue.find(f => f.a === s.text.indexOf(question)).proposal?.type, type);
+  });
+}
+
 test('Удаление последней приписки захватывает разделитель и конечные пробелы, отмена сохраняет выбор', () => {
   for (const [text, body] of [
     ['📮 Заказ готов.\r\n  \r\n' + shortOffer + '  \r\n', '📮 Заказ готов.'],

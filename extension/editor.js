@@ -157,6 +157,21 @@
     }
   }
 
+  // Инструкция оставить последнюю фразу может находиться и до основного
+  // текста. Связываем её с концовкой только в пределах одного предложения.
+  const ending = /(?<!\p{L})(?:последн|финальн|заключительн|следующ)\p{L}+\s+(?:вопрос|абзац|строк[ау]|фраз[ау]|предложение|реплик[ау])(?!\p{L})/iu;
+  const preserve = /(?<!\p{L})(?:остав(?:ить|ь(?:те)?|ляем)|сохран(?:ить|и(?:те)?|яем)|без изменений|дословно)(?!\p{L})/iu;
+  const doNotEdit = /(?<!\p{L})не\s+(?:удал|убир|убер|убрат|трог|меня|измен|прав|редактир|сокращ)\p{L}+/iu;
+
+  function lastParagraphFor(text, type, a) {
+    const body = text.slice(0, a).trimEnd();
+    if (!/[^.!?][.!?]$/u.test(body) || !/^[ \t]*\r?\n(?:[ \t]*\r?\n)+$/u.test(text.slice(body.length, a))) return;
+    for (const [sentence] of body.matchAll(/[^.!?]+/gu)) {
+      if (ending.test(sentence) && (preserve.test(sentence) || doNotEdit.test(sentence))) return;
+    }
+    return replacement(text, type, body.length, text.length, "");
+  }
+
   // Не удаляем произвольный хвост после «Хотите, чтобы я». Проверяем и
   // вопрос о переработке текста, и необязательную фразу о выборе тона.
   function offerFor(text, a) {
@@ -164,9 +179,7 @@
     if (!question) return;
     const tail = text.slice(a + question[0].length).trimEnd();
     if (tail && !/^ Могу сделать более (?:техническим|саркастичным|практичным)(?:(?:, | или )более (?:техническим|саркастичным|практичным)){0,2}\.$/u.test(tail)) return;
-    const body = text.slice(0, a).trimEnd();
-    if (!/[^.!?][.!?]$/u.test(body) || !/^[ \t]*\r?\n(?:[ \t]*\r?\n)+$/u.test(text.slice(body.length, a))) return;
-    return replacement(text, "offer", body.length, text.length, "");
+    return lastParagraphFor(text, "offer", a);
   }
 
   // Проверяем весь первый абзац. Одного маркера «Конечно!» или начала
@@ -194,9 +207,7 @@
     const question = /^Хотите,? (?:я )?(?:сделаю|подготовлю|напишу|предложу) (?:(?:более )?(?:короткий вариант|короткую версию|краткий вариант|краткую версию)|(?:текст|ответ|вариант|версию) (?:по)?короче)(.*)\?$/u.exec(line);
     if (!question || text.slice(b).trim()) return;
     if (question[1] && !/^ \((?:до|для лимита(?: символов| знаков)?(?: на (?:некоторых )?аккаунтах разработчика он)?(?: около| в)?) [1-9]\d{1,4} (?:знаков|символов)\)$/u.test(question[1])) return;
-    const body = text.slice(0, a).trimEnd();
-    if (!/[^.!?][.!?]$/u.test(body) || !/^[ \t]*\r?\n(?:[ \t]*\r?\n)+$/u.test(text.slice(body.length, a))) return;
-    return replacement(text, "closing", body.length, text.length, "");
+    return lastParagraphFor(text, "closing", a);
   }
 
   function proposalFor(text, kind, a, b) {
