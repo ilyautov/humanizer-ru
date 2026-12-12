@@ -565,6 +565,8 @@
     return { score: final, band: band(final), penalties, notes, unmeasured, effectiveBans: effBans, mutedMarkers: markers };
   }
 
+  // После адреса до конца строки допускается только заголовок ссылки.
+  const LINK_DEFINITION = /^ {0,3}\[([^\[\]\r\n]+)\]:[ \t]*(?:\r?\n[ \t]*)?(?:<[^<>\r\n]*>|[^\s<>]+)(?:[ \t]+(?:"[^"\r\n]*"|'[^'\r\n]*'|\([^()\r\n]*\)))?[ \t]*\r?$/gmu;
   const referenceLabel = label => label.trim().toLowerCase().replace(/\s+/gu, " ");
 
   function afterOperator(text, start) {
@@ -582,7 +584,7 @@
 
   function readiness(text, lexical) {
     const references = new Set();
-    for (const match of lexical.matchAll(/^ {0,3}\[([^\[\]\r\n]+)\]:[ \t]*(?:\r?\n[ \t]*)?\S/gmu)) {
+    for (const match of lexical.matchAll(LINK_DEFINITION)) {
       references.add(referenceLabel(match[1]));
     }
     const hits = [];

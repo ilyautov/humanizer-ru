@@ -383,6 +383,14 @@ test('Ссылка по метке и формула остаются в тек�
   assert.equal(s.text, text.replace('- [N]', '- 5'));
 });
 
+test('Двоеточие перед фразой не превращает повторные поля в ссылки', () => {
+  const text = '[Имя]: добрый день!\r\n\r\nС уважением, [Имя]: менеджер по продажам.\r\n\r\n' +
+    'См. [Сумма].\r\n\r\n[Сумма]:\r\n  <https://example.org/a b> "К оплате"';
+  const s = create(text);
+  assert.deepEqual(s.queue.filter(f => f.kind === 'placeholder').map(f => [f.a, fragment(s, f)]),
+    [[0, '[Имя]'], [text.lastIndexOf('[Имя]'), '[Имя]']]);
+});
+
 test('Ипотека. Все места в семи группах остаются доступны в очереди', () => {
   const s = create(fixture('modern/haiku_explain_mortgage.txt'));
   assert.equal(s.queue.length, 28);
