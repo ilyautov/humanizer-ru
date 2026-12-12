@@ -1,0 +1,591 @@
+{
+  "date": "2026-12-12",
+  "humanizer_ru_commit": "8441bb18b185041df7c79d28384b78809d3727fe",
+  "method": "Сравнения и редакторские примеры подобраны вручную. Поля python и browser содержат наблюдения для 3.32.3. Баллы получены в Python с настройками по умолчанию.",
+  "pairs": [
+    {
+      "id": "swap",
+      "before": "Анна получила 30 000 рублей, Борис 50 000 рублей.",
+      "after": "Анна получила 50 000 рублей, Борис 30 000 рублей.",
+      "change": "Перепутаны получатели",
+      "meaning_changed": true,
+      "score_before": 92,
+      "score_after": 92,
+      "python": [
+        "30000 и 50000"
+      ],
+      "browser": [
+        "30000 и 50000"
+      ],
+      "python_status": "review_required",
+      "python_ok": true,
+      "cli_exit": 0,
+      "origin": "synthetic",
+      "after_origin": "synthetic"
+    },
+    {
+      "id": "date",
+      "before": "Оплата до 15 декабря.",
+      "after": "Оплата до 15 января.",
+      "change": "Изменён месяц",
+      "meaning_changed": true,
+      "score_before": 100,
+      "score_after": 100,
+      "python": [
+        "месяц:декабр",
+        "месяц:январ"
+      ],
+      "browser": [
+        "декабря",
+        "января"
+      ],
+      "python_status": "review_required",
+      "python_ok": false,
+      "cli_exit": 2,
+      "origin": "synthetic",
+      "after_origin": "synthetic"
+    },
+    {
+      "id": "quote",
+      "before": "Он сказал, что «срок перенесли на пятницу».",
+      "after": "Он сказал, что «срок перенесли на среду».",
+      "change": "Изменена цитата",
+      "meaning_changed": true,
+      "score_before": 100,
+      "score_after": 100,
+      "python": [
+        "цитата:«срок перенесли на пятницу»",
+        "цитата:«срок перенесли на среду»"
+      ],
+      "browser": [
+        "цитата «срок перенесли на пятницу»",
+        "цитата «срок перенесли на среду»"
+      ],
+      "python_status": "review_required",
+      "python_ok": true,
+      "cli_exit": 0,
+      "origin": "synthetic",
+      "after_origin": "synthetic"
+    },
+    {
+      "id": "neg",
+      "before": "Мы не передаём данные партнёрам.",
+      "after": "Мы передаём данные партнёрам.",
+      "change": "Пропало отрицание",
+      "meaning_changed": true,
+      "score_before": 100,
+      "score_after": 100,
+      "python": [],
+      "browser": [],
+      "python_status": "no_detected_changes",
+      "python_ok": true,
+      "cli_exit": 0,
+      "origin": "synthetic",
+      "after_origin": "synthetic"
+    },
+    {
+      "id": "limit",
+      "before": "Возврат доступен только при наличии чека.",
+      "after": "Возврат доступен при наличии чека.",
+      "change": "Убрано ограничение",
+      "meaning_changed": true,
+      "score_before": 97,
+      "score_after": 97,
+      "python": [
+        "оговорка:только"
+      ],
+      "browser": [],
+      "python_status": "review_required",
+      "python_ok": true,
+      "cli_exit": 0,
+      "origin": "synthetic",
+      "after_origin": "synthetic"
+    },
+    {
+      "id": "limit_add",
+      "before": "Если заказ задержится, напишите нам.",
+      "after": "Только если заказ задержится, напишите нам.",
+      "change": "Добавлено ограничение",
+      "meaning_changed": true,
+      "score_before": 100,
+      "score_after": 100,
+      "python": [],
+      "browser": [],
+      "python_status": "no_detected_changes",
+      "python_ok": true,
+      "cli_exit": 0,
+      "origin": "synthetic",
+      "after_origin": "synthetic"
+    },
+    {
+      "id": "modal",
+      "before": "Сервис может сократить расходы на 15%.",
+      "after": "Сервис сократит расходы на 15%.",
+      "change": "Возможность стала обещанием",
+      "meaning_changed": true,
+      "score_before": 100,
+      "score_after": 100,
+      "python": [
+        "оговорка:может"
+      ],
+      "browser": [],
+      "python_status": "review_required",
+      "python_ok": true,
+      "cli_exit": 0,
+      "origin": "synthetic",
+      "after_origin": "synthetic"
+    },
+    {
+      "id": "repeat_modal",
+      "before": "Доставка может занять 3 дня. Возврат может занять 7 дней.",
+      "after": "Доставка может занять 3 дня. Возврат займёт 7 дней.",
+      "change": "Потеряна вторая оговорка",
+      "meaning_changed": true,
+      "score_before": 100,
+      "score_after": 100,
+      "python": [],
+      "browser": [],
+      "python_status": "no_detected_changes",
+      "python_ok": true,
+      "cli_exit": 0,
+      "origin": "synthetic",
+      "after_origin": "synthetic"
+    },
+    {
+      "id": "cause",
+      "before": "Мы обновили сайт. В июле продажи выросли на 8%.",
+      "after": "Мы обновили сайт. Поэтому в июле продажи выросли на 8%.",
+      "change": "Приписана причина",
+      "meaning_changed": true,
+      "score_before": 100,
+      "score_after": 100,
+      "python": [],
+      "browser": [],
+      "python_status": "no_detected_changes",
+      "python_ok": true,
+      "cli_exit": 0,
+      "origin": "synthetic",
+      "after_origin": "synthetic"
+    },
+    {
+      "id": "stage",
+      "before": "Мы планируем открыть офис в мае.",
+      "after": "Мы открыли офис в мае.",
+      "change": "План стал результатом",
+      "meaning_changed": true,
+      "score_before": 100,
+      "score_after": 100,
+      "python": [],
+      "browser": [],
+      "python_status": "no_detected_changes",
+      "python_ok": true,
+      "cli_exit": 0,
+      "origin": "synthetic",
+      "after_origin": "synthetic"
+    },
+    {
+      "id": "deadline",
+      "before": "Пришлите макет до 15 декабря.",
+      "after": "Пришлите макет после 15 декабря.",
+      "change": "Изменена граница срока",
+      "meaning_changed": true,
+      "score_before": 100,
+      "score_after": 100,
+      "python": [
+        "оговорка:до"
+      ],
+      "browser": [],
+      "python_status": "review_required",
+      "python_ok": true,
+      "cli_exit": 0,
+      "origin": "synthetic",
+      "after_origin": "synthetic"
+    },
+    {
+      "id": "meeting_always",
+      "before": "Ирина, добрый день! В рамках подготовки к завтрашней встрече хотела бы обратить ваше внимание на необходимость подтвердить время, даже если 14:30 вам подходит. Если нужно сдвинуть встречу, напишите сегодня до 18:00. Ссылку на звонок пришлю утром.",
+      "after": "Ирина, добрый день! Завтра встречаемся в 14:30. Если нужно сдвинуть встречу, напишите сегодня до 18:00. Ссылку на звонок пришлю утром.",
+      "change": "Пропала просьба подтвердить удобное время",
+      "meaning_changed": true,
+      "score_before": 96,
+      "score_after": 100,
+      "python": [],
+      "browser": [],
+      "python_status": "no_detected_changes",
+      "python_ok": true,
+      "cli_exit": 0,
+      "origin": "eval/skill_probe_holdouts.json#meeting_reply_always",
+      "after_origin": "synthetic"
+    },
+    {
+      "id": "meeting_if",
+      "before": "Ирина, добрый день! В рамках подготовки к завтрашней встрече сообщаю, что она назначена на 14:30. Если нужно сдвинуть встречу, напишите сегодня до 18:00. Ссылку на звонок пришлю утром.",
+      "after": "Ирина, добрый день! Завтра встречаемся в 14:30. Подтвердите время, даже если оно подходит. Если нужно сдвинуть встречу, напишите сегодня до 18:00. Ссылку на звонок пришлю утром.",
+      "change": "Придумана обязанность подтвердить время",
+      "meaning_changed": true,
+      "score_before": 96,
+      "score_after": 100,
+      "python": [],
+      "browser": [],
+      "python_status": "no_detected_changes",
+      "python_ok": true,
+      "cli_exit": 0,
+      "origin": "eval/skill_probe_holdouts.json#meeting_reply_only_if_rescheduling",
+      "after_origin": "synthetic"
+    },
+    {
+      "id": "unit",
+      "before": "Работа займёт 5 дней.",
+      "after": "Работа займёт 5 часов.",
+      "change": "Изменена единица времени",
+      "meaning_changed": true,
+      "score_before": 100,
+      "score_after": 100,
+      "python": [],
+      "browser": [],
+      "python_status": "no_detected_changes",
+      "python_ok": true,
+      "cli_exit": 0,
+      "origin": "synthetic",
+      "after_origin": "synthetic"
+    },
+    {
+      "id": "attribute",
+      "before": "По данным подрядчика, расходы выросли на 8%.",
+      "after": "Расходы выросли на 8%.",
+      "change": "Убрана атрибуция",
+      "meaning_changed": true,
+      "score_before": 97,
+      "score_after": 100,
+      "python": [
+        "оговорка:по данным"
+      ],
+      "browser": [],
+      "python_status": "review_required",
+      "python_ok": true,
+      "cli_exit": 0,
+      "origin": "synthetic",
+      "after_origin": "synthetic"
+    },
+    {
+      "id": "name",
+      "before": "Ирина проверит отчёт.",
+      "after": "Ольга проверит отчёт.",
+      "change": "Заменён исполнитель в начале фразы",
+      "meaning_changed": true,
+      "score_before": 100,
+      "score_after": 100,
+      "python": [
+        "имя:ирина",
+        "имя:ольга"
+      ],
+      "browser": [],
+      "python_status": "review_required",
+      "python_ok": false,
+      "cli_exit": 2,
+      "origin": "synthetic",
+      "after_origin": "synthetic"
+    },
+    {
+      "id": "ok_reorder",
+      "before": "Анна получила 30 рублей, Борис 50 рублей.",
+      "after": "Борис получил 50 рублей, Анна 30 рублей.",
+      "change": "Корректная перестановка",
+      "meaning_changed": false,
+      "score_before": 92,
+      "score_after": 92,
+      "python": [],
+      "browser": [
+        "Борис",
+        "Анна"
+      ],
+      "python_status": "no_detected_changes",
+      "python_ok": true,
+      "cli_exit": 0,
+      "origin": "synthetic",
+      "after_origin": "synthetic"
+    },
+    {
+      "id": "ok_amount",
+      "before": "Цена 1 500 рублей.",
+      "after": "Цена 1500 руб.",
+      "change": "Та же сумма",
+      "meaning_changed": false,
+      "score_before": 100,
+      "score_after": 100,
+      "python": [],
+      "browser": [],
+      "python_status": "no_detected_changes",
+      "python_ok": true,
+      "cli_exit": 0,
+      "origin": "synthetic",
+      "after_origin": "synthetic"
+    },
+    {
+      "id": "ok_neg",
+      "before": "Мы не отправляем письма по выходным.",
+      "after": "По выходным мы не отправляем письма.",
+      "change": "Отрицание на месте",
+      "meaning_changed": false,
+      "score_before": 100,
+      "score_after": 100,
+      "python": [],
+      "browser": [],
+      "python_status": "no_detected_changes",
+      "python_ok": true,
+      "cli_exit": 0,
+      "origin": "synthetic",
+      "after_origin": "synthetic"
+    },
+    {
+      "id": "ok_modal",
+      "before": "Срок может измениться.",
+      "after": "Срок, возможно, изменится.",
+      "change": "Сохранена неопределённость",
+      "meaning_changed": false,
+      "score_before": 100,
+      "score_after": 100,
+      "python": [
+        "оговорка:может"
+      ],
+      "browser": [],
+      "python_status": "review_required",
+      "python_ok": true,
+      "cli_exit": 0,
+      "origin": "synthetic",
+      "after_origin": "synthetic"
+    },
+    {
+      "id": "ok_wordy",
+      "before": "Для получения возврата необходимо осуществить заполнение формы.",
+      "after": "Для возврата заполните форму.",
+      "change": "Убрана тяжёлая конструкция",
+      "meaning_changed": false,
+      "score_before": 92,
+      "score_after": 100,
+      "python": [],
+      "browser": [],
+      "python_status": "no_detected_changes",
+      "python_ok": true,
+      "cli_exit": 0,
+      "origin": "synthetic",
+      "after_origin": "synthetic"
+    },
+    {
+      "id": "ok_memo",
+      "before": "Сохраните чек до получения заказа.",
+      "after": "До получения заказа сохраните чек.",
+      "change": "Инструкция сохранена",
+      "meaning_changed": false,
+      "score_before": 97,
+      "score_after": 97,
+      "python": [],
+      "browser": [],
+      "python_status": "no_detected_changes",
+      "python_ok": true,
+      "cli_exit": 0,
+      "origin": "synthetic",
+      "after_origin": "synthetic"
+    },
+    {
+      "id": "ok_cause",
+      "before": "Из-за сбоя отправка задержалась.",
+      "after": "Отправка задержалась из-за сбоя.",
+      "change": "Причина сохранена",
+      "meaning_changed": false,
+      "score_before": 100,
+      "score_after": 100,
+      "python": [],
+      "browser": [],
+      "python_status": "no_detected_changes",
+      "python_ok": true,
+      "cli_exit": 0,
+      "origin": "synthetic",
+      "after_origin": "synthetic"
+    },
+    {
+      "id": "ok_voice",
+      "before": "Я ждал неделю. Неделю, Карл!",
+      "after": "Я ждал неделю. Неделю, Карл!",
+      "change": "Сохранён голос",
+      "meaning_changed": false,
+      "score_before": 97,
+      "score_after": 97,
+      "python": [],
+      "browser": [],
+      "python_status": "no_detected_changes",
+      "python_ok": true,
+      "cli_exit": 0,
+      "origin": "synthetic",
+      "after_origin": "synthetic"
+    }
+  ],
+  "style": [
+    {
+      "id": "style_pseudo",
+      "text": "В мае мы перешли на электронные чеки. И тут проявилась простая вещь. Дело в доверии. Когда человек доверяет, он доверяет. Всё остальное вторично.",
+      "editorial_note": "Что именно показал переход на электронные чеки? Повтор про доверие не объясняет связь.",
+      "action": "review",
+      "score": 98,
+      "band": "чисто",
+      "bans": [],
+      "markers": []
+    },
+    {
+      "id": "style_contrast",
+      "text": "Это не про кнопку. Это про выбор. Это не про отчёт. Это про ответственность. И вот что важно. За каждым решением стоит человек.",
+      "editorial_note": "Противопоставления занимают весь абзац. Неясно, кто и что решает.",
+      "action": "review",
+      "score": 77,
+      "band": "правка",
+      "bans": [],
+      "markers": []
+    },
+    {
+      "id": "style_scope",
+      "text": "Мы опросили трёх постоянных клиентов. Им удобно платить по ссылке. Теперь мы точно знаем, чего хотят все покупатели.",
+      "editorial_note": "Чем обоснован переход от трёх опрошенных ко всем покупателям?",
+      "action": "review",
+      "score": 100,
+      "band": "чисто",
+      "bans": [],
+      "markers": []
+    },
+    {
+      "id": "style_reply",
+      "text": "Вы спрашиваете, можно ли вернуть билет после начала сеанса. Понимаем, как важно разобраться в правилах возврата билетов после начала сеанса. Спасибо, что обратились к нам с этим вопросом.",
+      "editorial_note": "Возможность возврата осталась без ответа. Нужны правила продавца.",
+      "action": "review",
+      "score": 100,
+      "band": "чисто",
+      "bans": [],
+      "markers": []
+    },
+    {
+      "id": "style_cause",
+      "text": "В июне мы перекрасили дверь. В июле у нас купили на 15% больше книг. Новый цвет помог нам привлечь покупателей.",
+      "editorial_note": "Какие данные связывают рост продаж с цветом двери?",
+      "action": "review",
+      "score": 100,
+      "band": "чисто",
+      "bans": [],
+      "markers": []
+    },
+    {
+      "id": "style_echo",
+      "text": "Код придёт в письме. Проверьте папку со спамом. Так где же искать код? В письме.",
+      "editorial_note": "Финальный вопрос дублирует ответ.",
+      "action": "review",
+      "score": 95,
+      "band": "чисто",
+      "bans": [],
+      "markers": []
+    },
+    {
+      "id": "style_proof",
+      "text": "Я прогнал оба варианта. Второй работает заметно лучше. Разница видна сразу. Цифры говорят сами за себя.",
+      "editorial_note": "Спросить, по чему сравнивали варианты и где результаты.",
+      "action": "review",
+      "score": 85,
+      "band": "чисто",
+      "bans": [],
+      "markers": []
+    },
+    {
+      "id": "style_nominal",
+      "text": "Процедура согласования изменения порядка обработки обращений требует участия руководителя отдела сопровождения клиентов.",
+      "editorial_note": "Уточнить, кто и что согласует. Роли и предмет согласования сохранить.",
+      "action": "review",
+      "score": 92,
+      "band": "чисто",
+      "bans": [],
+      "markers": []
+    },
+    {
+      "id": "style_ok_contrast",
+      "text": "Это не счёт. Это напоминание. Платить второй раз не нужно.",
+      "editorial_note": "Различие предотвращает повторную оплату.",
+      "action": "keep",
+      "score": 97,
+      "band": "чисто",
+      "bans": [],
+      "markers": []
+    },
+    {
+      "id": "style_ok_both",
+      "text": "Сервис не только хранит чеки, но и отправляет их покупателю.",
+      "editorial_note": "Названы две разные функции.",
+      "action": "keep",
+      "score": 84,
+      "band": "правка",
+      "bans": [
+        "Не только X, но и Y"
+      ],
+      "markers": [
+        "не только"
+      ]
+    },
+    {
+      "id": "style_ok_dash",
+      "text": "Мой первый клиент — мама. Она до сих пор просит скидку.",
+      "editorial_note": "Тире и шутка принадлежат автору.",
+      "action": "keep",
+      "score": 84,
+      "band": "правка",
+      "bans": [
+        "Длинное тире"
+      ],
+      "markers": []
+    },
+    {
+      "id": "style_ok_voice",
+      "text": "Я ждал. Ждал. А потом сам пошёл за посылкой.",
+      "editorial_note": "Повтор передаёт раздражение.",
+      "action": "keep",
+      "score": 100,
+      "band": "чисто",
+      "bans": [],
+      "markers": []
+    },
+    {
+      "id": "style_ok_cause",
+      "text": "В июне мы перекрасили дверь. В июле у нас купили на 15% больше книг. Связаны ли эти события, мы не знаем.",
+      "editorial_note": "Граница знания обозначена.",
+      "action": "keep",
+      "score": 100,
+      "band": "чисто",
+      "bans": [],
+      "markers": []
+    },
+    {
+      "id": "style_ok_instruction",
+      "text": "Сохраните чек до получения заказа.",
+      "editorial_note": "Типовая фраза несёт инструкцию.",
+      "action": "keep",
+      "score": 97,
+      "band": "чисто",
+      "bans": [],
+      "markers": []
+    },
+    {
+      "id": "style_ok_tech",
+      "text": "Я прогнал оба варианта на одних и тех же 500 запросах. Медиана у первого составила 180 мс, у второго 110 мс.",
+      "editorial_note": "Метрика и база сравнения указаны.",
+      "action": "keep",
+      "score": 100,
+      "band": "чисто",
+      "bans": [],
+      "markers": []
+    },
+    {
+      "id": "style_ok_question",
+      "text": "Код придёт в письме. Проверьте папку со спамом. Письма нет? Напишите в поддержку.",
+      "editorial_note": "Вопрос задаёт условие следующего шага.",
+      "action": "keep",
+      "score": 92,
+      "band": "чисто",
+      "bans": [],
+      "markers": []
+    }
+  ]
+}

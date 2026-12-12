@@ -118,3 +118,35 @@
 @media(min-width:761px) and (max-width:1100px){.hero-lead,.hero-note{max-width:480px}.hero-shade{background:linear-gradient(90deg,#131b1bf5 0,#141c1ae6 40%,#151b19b3 56%,#151b1933 72%,transparent 86%),linear-gradient(0deg,#191e1c 0,transparent 25%,transparent 80%,#121b1955)}}
 /* fix1: подписи со смыслом не мельче 11px */
 .brand small{font-size:11px;letter-spacing:.9px;margin-top:6px}.console-label>span:not(.lamp){font-size:11px;letter-spacing:.02em}.console-bottom{font-size:11px;letter-spacing:.06em}@media(max-width:760px){.brand small{display:none}.console-label>span:not(.lamp){display:none}}
+
+/* Редакторские предупреждения отделены от балла стиля. */
+.editor-readiness, #compare-result .comparison-facts {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border-left: 2px solid #735c35;
+  background: #f8f3e8;
+  color: #222721;
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+#compare-result .comparison-facts.warn { border-color: #953929; }
+.editor-readiness h3, .comparison-facts h3 {
+  font: 650 24px/1.1 var(--display);
+  margin: 0 0 5px;
+}
+.editor-readiness ul, .comparison-facts ul { padding-left: 18px; margin: 6px 0; }
+.editor-readiness li + li, .comparison-facts li + li { margin-top: 6px; }
+.editor-readiness button {
+  display: block;
+  padding: 3px 0;
+  border: 0;
+  background: none;
+  color: #853927;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}

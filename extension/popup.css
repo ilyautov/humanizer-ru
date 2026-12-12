@@ -481,11 +481,36 @@ mark.mk { background: var(--mk-fill); text-decoration: underline dashed var(--mk
 .chips li.gone { text-decoration: line-through; text-decoration-color: var(--text-3); }
 .chips li.added, .chips li.lost { border-color: var(--ban); color: var(--ban); }
 .chips li.more { border-style: dashed; }
-.lock { margin: 12px 0; scroll-margin-bottom: 16px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg); }
-.lock.warn { border-color: var(--mk); }
-.lock-title { font-size: 13px; font-weight: 600; }
-.lock.warn .lock-title { color: var(--mk); }
-.lock p { margin: 4px 0 0; font-size: 13px; color: var(--text-2); }
+.editor-readiness, .comparison-facts {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--line-2);
+  border-radius: var(--r-sm);
+  background: var(--bg);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+#popup-readiness { margin-top: 12px; }
+.editor-readiness, .comparison-facts.warn { border-left-color: var(--mk); }
+.editor-readiness h3, .comparison-facts h3 { margin: 0; font-size: 14px; font-weight: 650; }
+.editor-readiness p, .comparison-facts p { margin: 4px 0 0; color: var(--text-2); }
+.editor-readiness ul, .comparison-facts ul { padding-left: 18px; margin: 6px 0; }
+.editor-readiness li + li, .comparison-facts li + li { margin-top: 6px; }
+.editor-readiness button {
+  display: block;
+  padding: 3px 0;
+  border: 0;
+  background: none;
+  color: var(--accent-ink);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
 
 /* --- Текст с подсветкой --- */
 .lane-text { margin-top: 22px; }

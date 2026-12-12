@@ -57,7 +57,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: openclaw/clawhub/.github/workflows/skill-publish.yml@v0.27.0
+    uses: openclaw/clawhub/.github/workflows/skill-publish.yml@2ceadb2242b112ddf23c451dae9c52aa8cf11f9f  # v0.28.0, pending-publication
     with:
       root: skills
       owner: ${{ inputs.owner }}

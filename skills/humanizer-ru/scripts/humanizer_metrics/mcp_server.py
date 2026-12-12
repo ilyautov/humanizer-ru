@@ -20,6 +20,8 @@ from importlib import metadata
 from pathlib import Path
 
 from . import diff_facts, facts_verdict, scan_report
+from .editorial import FACTS_HELP, readiness_lines
+from .facts import visible_losses
 from .markers import GENRES
 
 # Версии протокола MCP, которые сервер действительно поддерживает, новые первыми.
@@ -61,7 +63,7 @@ TOOLS = [
         "description": (
             "Балл «было и стало» с дельтой и факт-замок: числа, даты, имена, ссылки и код "
             "исходника должны дожить до правки, а новых появиться не должно. Отдельно "
-            "кванторы («впервые», «единственный», «в России»), возникшие без источника."
+            "кванторы («впервые», «единственный», «в России»), возникшие без источника. " + FACTS_HELP
         ),
         "inputSchema": {
             "type": "object",
@@ -125,7 +127,7 @@ def _report(d: dict) -> str:
     lines.append(f"Маркеры: {d['marker_count']}")
     for h in sorted(d["markers"], key=lambda x: -x["count"])[:12]:
         lines.append(f"  • [{h['category']}] «{h['name']}» ×{h['count']}")
-    return "\n".join(lines)
+    return "\n".join(readiness_lines(d["readiness"]) + lines)
 
 
 def compare(before: str, after: str, genre: str | None = None) -> dict:
@@ -152,11 +154,13 @@ def _compare_report(d: dict) -> str:
     f = d["facts"]
     lines += [f"  ✗ новое: {x}" for x in f["added"]]
     lines += [f"  ⚠ числа могли поменяться местами: {x}" for x in f["swapped"]]
-    lines += [f"  ⚠ потеряно: {x}" for x in f["lost"]]
+    lines += [f"  ⚠ потеряно: {x}" for x in visible_losses(f["lost"], f["review_spans"])]
     lines += [f"  ⚠ утверждение появилось: {x}" for x in f["claims_added"]]
+    lines += [f"  ⚠ {x}" for x in f["review"]]
+    lines += [f"  ℹ снято {x}" for x in f["emphasis_lost"]]
     if f["soft_added"]:
         lines.append(f"  ℹ мелкие количества появились: {', '.join(f['soft_added'])}")
-    return "\n".join(lines)
+    return "\n".join(readiness_lines(a["readiness"]) + lines)
 
 
 def call_tool(name: str, args: dict) -> dict:

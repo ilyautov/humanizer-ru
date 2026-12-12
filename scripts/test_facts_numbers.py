@@ -47,6 +47,20 @@ class NumericFactsTests(unittest.TestCase):
         p=subprocess.run(['node','-e',source],cwd=ROOT,text=True,encoding='utf-8',capture_output=True,check=True)
         self.assertEqual(json.loads(p.stdout),[numeric_facts(t) for t in texts])
 
+    def test_inline_url_is_code_and_other_links_survive(self):
+        text = "Ссылка `https://example.org`, срок 5 дней. Код `x`. См. https://site.ru/42 и docs.org/a."
+        source = """
+            for (const f of ['scan-rules', 'scan', 'facts']) require('./docs/' + f);
+            const text = require('fs').readFileSync(0, 'utf8');
+            console.log(JSON.stringify([...humanizerFacts.extractFacts(text).hard.keys()]));
+        """
+        js = json.loads(subprocess.check_output(["node", "-e", source], cwd=ROOT, input=text, encoding="utf-8"))
+        for runtime, keys in [("js", js), ("py", extract_facts(text).hard)]:
+            with self.subTest(runtime=runtime):
+                self.assertEqual({k for k in keys if k.startswith(("код:", "ссылка:"))},
+                                 {"код:https://example.org", "код:x", "ссылка:site.ru/42", "ссылка:docs.org/a"})
+                self.assertIn("величина:5 дн", keys)
+
     def test_swapped_numbers(self):
         for a,b in [('Анна получила 30 000 рублей, Борис 50 000 рублей.', 'Анна получила 50 000 рублей, Борис 30 000 рублей.'),
                     ('Анна получила 30 000 и Борис 50 000.', 'Анна получила 50 000 и Борис 30 000.'),

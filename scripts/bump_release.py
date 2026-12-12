@@ -119,6 +119,9 @@ VERSION_TARGETS = [
     (".codex-plugin/plugin.json", r'"version":\s*"([\d.]+)"'),
     ("gemini-extension.json", r'"version":\s*"([\d.]+)"'),
     ("package.json", r'"version":\s*"([\d.]+)"'),
+    # Корень lockfile v3 и packages[""]. Не меняем версии зависимостей.
+    ("package-lock.json", r'\A\{\s*"name":\s*"humanizer-ru",\s*"version":\s*"([\d.]+)"'),
+    ("package-lock.json", r'"packages":\s*\{\s*"":\s*\{\s*"name":\s*"humanizer-ru",\s*"version":\s*"([\d.]+)"'),
     # Chrome-расширение: версия манифеста = версия репозитория (гейт build_extension.py).
     ("extension/manifest.json", r'"version":\s*"([\d.]+)"'),
     ("README.md", r"версия-([\d.]+)-blueviolet"),

@@ -23,6 +23,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -32,6 +33,8 @@ import urllib.error
 import urllib.request
 from dataclasses import asdict, dataclass
 from pathlib import Path
+
+from build_release_zip import BAD_NAMES, BAD_SUFFIXES, SKILL_REL
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = "ilyautov/humanizer-ru"
@@ -45,7 +48,7 @@ MCP_NAME = "io.github.ilyautov/humanizer-ru"
 # Поиск по подстроке отдаёт и чужие карточки с тем же именем пакета, поэтому
 # в ответе берётся только запись с точным namespace и пометкой isLatest.
 MCP_REGISTRY = "https://registry.modelcontextprotocol.io/v0.1/servers?search=ilyautov&limit=100"
-CLAWHUB_PAGE = "https://clawhub.ai/ilyautov/humanizer-ru"
+CLAWHUB_API = "https://clawhub.ai/api/v1/skills/humanizer-ru"
 HOL_BADGE = ("https://hol.org/api/registry/badges/plugin"
              "?slug=ilya-utov%2Fhumanizer-ru&metric=status&style=flat")
 TIMEOUT = 20
@@ -217,18 +220,46 @@ def check_mcp_registry(version: str) -> Check:
         return unavailable(f"реестр MCP {MCP_NAME}", version, True, e)
 
 
-def check_clawhub() -> Check:
-    # У страницы нет стабильного API версии, поэтому проверяется только то,
-    # что карточка существует. Версию сверяет запуск clawhub.yml.
+def skill_manifest(root: Path) -> dict[str, str]:
+    files = {}
+    for path in root.rglob("*"):
+        rel = path.relative_to(root)
+        if path.is_file() and not BAD_NAMES.intersection(rel.parts) and path.suffix not in BAD_SUFFIXES:
+            files[rel.as_posix()] = hashlib.sha256(path.read_bytes()).hexdigest()
+    if "SKILL.md" not in files:
+        raise ValueError("локальный пакет не найден")
+    return files
+
+
+def check_clawhub(expected: str, root: Path = ROOT / SKILL_REL) -> list[Check]:
+    """ClawHub numbers packages independently. Compare the same tag's file manifest."""
+    label, content = "ClawHub, версия latest", "ClawHub, SHA-256 файлов"
     try:
-        status, _ = fetch(CLAWHUB_PAGE, head=True)
-        return compare("ClawHub, карточка", "200", str(status), hard=False,
-                       note="публикуется через clawhub.yml по релизу или вручную")
-    except urllib.error.HTTPError as e:
-        return Check("ClawHub, карточка", "DRIFT", "200", str(e.code), False,
-                     "карточки нет, запустите clawhub.yml")
-    except Exception as e:  # noqa: BLE001
-        return unavailable("ClawHub, карточка", "200", False, e)
+        _, raw = fetch(CLAWHUB_API)
+        meta = json.loads(raw)
+        if meta["owner"]["handle"] != "ilyautov" or meta["skill"]["slug"] != "humanizer-ru":
+            raise ValueError("другой владелец или пакет")
+        tag = meta["skill"]["tags"]["latest"]
+        if not re.fullmatch(r"[0-9A-Za-z.+-]+", tag):
+            raise ValueError("некорректная версия")
+        version = compare(label, expected, tag, False, "версия каталога может отличаться от GitHub")
+    except Exception as e:
+        return [unavailable(label, expected, False, e), unavailable(content, "пакет", False, e)]
+    try:
+        _, raw = fetch(f"{CLAWHUB_API}/versions/{tag}")
+        data = json.loads(raw)["version"]
+        if data["version"] != tag:
+            raise ValueError("манифест относится к другой версии")
+        actual = {row["path"]: row["sha256"] for row in data["files"]}
+        if not actual or len(actual) != len(data["files"]):
+            raise ValueError("пустой или неоднозначный манифест")
+        local = skill_manifest(root)
+        diff = sorted(k for k in actual.keys() | local.keys() if actual.get(k) != local.get(k))
+        files = compare(content, "совпадают", f"расходятся ({len(diff)})" if diff else "совпадают",
+                        False, ", ".join(diff[:5]))
+    except Exception as e:
+        files = unavailable(content, "пакет", False, e)
+    return [version, files]
 
 
 def check_hol() -> Check:
@@ -244,7 +275,7 @@ def check_hol() -> Check:
 def run() -> list[Check]:
     v = local_version()
     return [check_npm(v), check_pypi(v), check_mcp_registry(v), check_release(v), check_zip(),
-            check_site(v), check_site_rules(), check_skills_sh(v), check_clawhub(), check_hol()]
+            check_site(v), check_site_rules(), check_skills_sh(v), *check_clawhub(v), check_hol()]
 
 
 def main() -> int:
@@ -277,8 +308,8 @@ def main() -> int:
     elif unavail:
         print(f"? {len(unavail)} поверхностей не ответили, вердикта нет")
     else:
-        print("OK — все поверхности отдают текущую версию" + (
-            f"; мягкое отставание: {', '.join(c.surface for c in soft_drift)}" if soft_drift else ""))
+        print("Основные каналы совпадают. Расхождения в каталогах " + ", ".join(
+            c.surface for c in soft_drift) if soft_drift else "OK — все поверхности отдают текущую версию")
     return code
 
 

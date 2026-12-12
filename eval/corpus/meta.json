@@ -43,7 +43,7 @@
     { "id": "qwen25_email_price", "type": "letter", "source_model": "ollama:qwen2.5:7b", "is_human": false, "split": "main", "prompt_id": "email_price", "file": "modern/qwen25_email_price.txt" },
     { "id": "qwen25_explain_blockchain", "type": "explain", "source_model": "ollama:qwen2.5:7b", "is_human": false, "split": "main", "prompt_id": "explain_blockchain", "file": "modern/qwen25_explain_blockchain.txt" },
     { "id": "qwen25_product_app", "type": "product", "source_model": "ollama:qwen2.5:7b", "is_human": false, "split": "main", "prompt_id": "product_app", "file": "modern/qwen25_product_app.txt" },
-    { "id": "qwen25_review_book", "type": "article", "source_model": "ollama:qwen2.5:7b", "is_human": false, "split": "main", "prompt_id": "review_book", "file": "modern/qwen25_review_book.txt" },
+    { "id": "qwen25_review_book_v2", "type": "article", "source_model": "ollama:qwen2.5:7b", "is_human": false, "split": "main", "prompt_id": "review_book", "file": "modern/qwen25_review_book_v2.txt" },
     { "id": "qwen25_review_reply", "type": "reply", "source_model": "ollama:qwen2.5:7b", "is_human": false, "split": "main", "prompt_id": "review_reply", "file": "modern/qwen25_review_reply.txt" },
     { "id": "qwen25_school_hero", "type": "essay", "source_model": "ollama:qwen2.5:7b", "is_human": false, "split": "main", "prompt_id": "school_hero", "file": "modern/qwen25_school_hero.txt" }
   ]

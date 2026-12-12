@@ -96,6 +96,7 @@ class Report:
 # Разбор границ Markdown живёт в markdown.py (один построчный проход по
 # CommonMark и таблица тестов), здесь только две проекции текста.
 from .markdown import GAP, QUOTE_MAX_WORDS, mask_foreign, strip_foreign  # noqa: E402
+from .editorial import readiness  # noqa: E402
 from .facts import Facts, FactsDiff, diff_facts, extract_facts, facts_verdict  # noqa: E402
 
 
@@ -152,6 +153,7 @@ class ScanReport:
     muted_bans: int
     muted_markers: int
     cyrillic: float
+    readiness: list[dict]
 
     @property
     def non_russian(self) -> bool:
@@ -173,6 +175,7 @@ class ScanReport:
             "penalties": [{"reason": r, "points": p} for r, p in self.score.penalties],
             "notes": list(self.score.notes),
             "genre": self.genre,
+            "readiness": self.readiness,
             "words": rep.rhythm.words,
             "hard_bans": _hits(self.hard_bans),
             "hard_ban_count": self.hard_ban_count,
@@ -206,4 +209,4 @@ def scan_report(text: str, genre: str | None = None) -> ScanReport:
     return ScanReport(report=rep, genre=genre, score=cleanliness_score(rep, genre),
                       hard_bans=bans, markers=soft,
                       muted_bans=len(freq) - len(bans), muted_markers=len(rep.markers) - len(soft),
-                      cyrillic=cyrillic_share(text))
+                      cyrillic=cyrillic_share(text), readiness=readiness(text))

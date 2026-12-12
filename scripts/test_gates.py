@@ -10,7 +10,10 @@
 
 from __future__ import annotations
 
+import json
+import re
 import sys
+from unittest.mock import patch
 import tempfile
 from pathlib import Path
 
@@ -37,6 +40,29 @@ def check(name: str, ok: bool, detail: str = "") -> None:
 
 def facts_of(text: str) -> set[str]:
     return ce.facts(text)[0]
+
+
+# Версия в каталоге независима от опубликованных байтов.
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    (root / "SKILL.md").write_text("тест", encoding="utf-8")
+    sha = cld.skill_manifest(root)["SKILL.md"]
+    def response(value):
+        return 200, json.dumps(value).encode()
+    for tag, digest, expected in [("1.0.0", sha, ["DRIFT", "OK"]), ("3.32.3", "0"*64, ["OK", "DRIFT"])]:
+        card = {"owner": {"handle": "ilyautov"}, "skill": {"slug": "humanizer-ru", "tags": {"latest": tag}}}
+        data = {"version": {"version": tag, "files": [{"path": "SKILL.md", "sha256": digest}]}}
+        with patch.object(cld, "fetch", side_effect=[response(card), response(data)]) as http:
+            check("ClawHub сверяет версию и содержимое раздельно",
+                  [x.status for x in cld.check_clawhub("3.32.3", root)] == expected)
+            check("запрошен тот же тег", http.call_args.args[0].endswith("/versions/" + tag))
+    with patch.object(cld, "fetch", side_effect=TimeoutError):
+        check("нет ложного успеха при сбое сети",
+              [x.status for x in cld.check_clawhub("3.32.3", root)] == ["UNAVAILABLE"] * 2)
+
+lock = '{"name":"humanizer-ru","version":"1.0","packages":{"":{"name":"humanizer-ru","version":"2.0"},"node_modules/x":{"version":"3.0"}}}'
+check("учитываются обе версии lockfile и только они",
+      [v for rel, rx in br.VERSION_TARGETS if rel == "package-lock.json" for v in re.findall(rx, lock)] == ["1.0", "2.0"])
 
 
 # --- check_examples: извлечение фактов -----------------------------------

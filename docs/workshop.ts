@@ -1,14 +1,12 @@
 interface Finding {category:string;name:string;count:number;positions:[number,number][]}
-interface ScanReport {score:number;band:string;words:number;effective_bans:Finding[];muted_markers:Finding[];penalties:{reason:string;points:number}[];unmeasured?:{name:string;max_points:number}[]}
+interface ScanReport {score:number;band:string;words:number;effective_bans:Finding[];muted_markers:Finding[];penalties:{reason:string;points:number}[];unmeasured?:{name:string;max_points:number}[];readiness?:{kind:'placeholder'|'wrapper'|'note';start:number;end:number;text:string}[]}
 declare function humanizerScan(text:string,genre:string):ScanReport;
 declare function humanizerIsRussian(text:string):boolean;
 // hints.js: подсказки к находкам, общие с /proverit-tekst-na-neyroset.html и расширением.
-interface Hints {NOT_RUSSIAN:string;hintFor(kind:string,cat:string,name:string):string;kindLabel(kind:string):string;ruleName(name:string):string;bandOf(r:ScanReport):'good'|'warn'|'bad';nextLine(band:string,hasSpans:boolean,r:ScanReport):string;humanReason(reason:string):string;penaltyCategory(reason:string):string;unmeasuredLine(r:ScanReport):string}
+interface Comparison {report:string}
+interface Hints {NOT_RUSSIAN:string;hintFor(kind:string,cat:string,name:string):string;kindLabel(kind:string):string;ruleName(name:string):string;bandOf(r:ScanReport):'good'|'warn'|'bad';nextLine(band:string,hasSpans:boolean,r:ScanReport):string;humanReason(reason:string):string;penaltyCategory(reason:string):string;unmeasuredLine(r:ScanReport):string;compareFacts(before:string,after:string):Comparison;renderComparison(comparison:Comparison):HTMLElement;renderReadiness(container:HTMLElement,r:ScanReport,input:HTMLTextAreaElement):string}
 declare const humanizerHints:Hints;
 interface Span {a:number;b:number;kind:'ban'|'mk';cat:string;name:string}
-declare function humanizerNumericFacts(text:string):Map<string,string>;
-interface FactsDiff {lost:string[];added:string[];claimsAdded:string[];kept:number;total:number}
-declare const humanizerFacts:{factsDiff(before:string,after:string):FactsDiff}|undefined;
 (() => {
  const el=<T extends HTMLElement=HTMLElement>(id:string):T=>{const node=document.getElementById(id);if(!node)throw new Error(`Missing element ${id}`);return node as T;};
  const cases=[
@@ -36,16 +34,20 @@ declare const humanizerFacts:{factsDiff(before:string,after:string):FactsDiff}|u
   document.querySelectorAll<HTMLButtonElement>('[data-case]').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.case)===currentCase)));document.querySelectorAll<HTMLButtonElement>('[data-step]').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.step)===currentStep)));
  }
  document.querySelectorAll<HTMLButtonElement>('[data-case]').forEach(b=>b.addEventListener('click',()=>{currentCase=Number(b.dataset.case);currentStep=0;renderStory();}));document.querySelectorAll<HTMLButtonElement>('[data-step]').forEach(b=>b.addEventListener('click',()=>{currentStep=Number(b.dataset.step);renderStory();}));renderStory();
- const input=el<HTMLTextAreaElement>('audit-input'),genre=el<HTMLSelectElement>('genre'),afterInput=el<HTMLTextAreaElement>('after-input');let reportText='';let toastTimer:number|undefined;let scanTimer:number|undefined;let spans:Span[]=[];
+ const input=el<HTMLTextAreaElement>('audit-input'),genre=el<HTMLSelectElement>('genre'),afterInput=el<HTMLTextAreaElement>('after-input');let reportText='';let compareReport='';let toastTimer:number|undefined;let scanTimer:number|undefined;let spans:Span[]=[];
  const H=humanizerHints;
  function toast(message:string){el('toast').textContent=message;el('toast').hidden=false;window.clearTimeout(toastTimer);toastTimer=window.setTimeout(()=>el('toast').hidden=true,3500);}
  async function copy(text:string){try{await navigator.clipboard.writeText(text);toast('Скопировано.');}catch{toast('Не удалось скопировать. Выделите текст и скопируйте вручную.');}}
  const russian=(text:string)=>humanizerIsRussian(text);
  function showPanel(which:'empty'|'lang'|'result'){el('empty-result').hidden=which!=='empty';el('lang-note').hidden=which!=='lang';el('result-content').hidden=which!=='result';}
- function invalidate(){reportText='';el('char-count').textContent=`${input.value.length.toLocaleString('ru-RU')} / 30 000`;el('compare-result').textContent='';}
+ function clearComparison(){
+  compareReport='';
+  el('compare-result').replaceChildren();
+ }
+ function invalidate(){reportText='';el('char-count').textContent=`${input.value.length.toLocaleString('ru-RU')} / 30 000`;clearComparison();}
  // Проверка сама: сразу после вставки и через полсекунды после набора, как на странице-инструменте.
  function schedule(delay:number){window.clearTimeout(scanTimer);scanTimer=window.setTimeout(()=>scan(false),delay);}
- input.addEventListener('input',()=>{invalidate();schedule(500);});input.addEventListener('paste',()=>schedule(0));genre.addEventListener('change',()=>{invalidate();if(input.value.trim())scan(false);});afterInput.addEventListener('input',()=>el('compare-result').textContent='');
+ input.addEventListener('input',()=>{invalidate();schedule(500);});input.addEventListener('paste',()=>schedule(0));genre.addEventListener('change',()=>{invalidate();if(input.value.trim())scan(false);});afterInput.addEventListener('input',clearComparison);
  // Края подсветки тянем до границы слова только для показа: счёт не меняется.
  const wordEnd=(text:string,b:number)=>{while(b<text.length&&/[\p{L}\p{M}]/u.test(text[b]))b++;return b;};
  function collectSpans(text:string,r:ScanReport):Span[]{
@@ -71,6 +73,7 @@ declare const humanizerFacts:{factsDiff(before:string,after:string):FactsDiff}|u
   if(!russian(text)){reportText='';el('lang-note').textContent=H.NOT_RUSSIAN;showPanel('lang');return;}
   try{
    const r=humanizerScan(text,genre.value);showPanel('result');el('scan-score').textContent=String(r.score);
+   const readiness=H.renderReadiness(el('workshop-readiness'),r,input);
    const bandKey=H.bandOf(r),band=el('score-band');band.textContent=bandKey==='good'?'МАЛО МАРКЕРОВ':bandKey==='warn'?'ЕСТЬ ЧТО ПОПРАВИТЬ':'МНОГО МАРКЕРОВ';band.dataset.band=bandKey==='warn'?'mid':bandKey;
    spans=collectSpans(text,r);
    const groups=new Map<string,{s:Span;n:number}>();for(const s of spans){const key=s.kind+'|'+s.cat+'|'+s.name;const g=groups.get(key);if(g)g.n++;else groups.set(key,{s,n:1});}
@@ -83,23 +86,28 @@ declare const humanizerFacts:{factsDiff(before:string,after:string):FactsDiff}|u
    if(unique.length>12){const li=document.createElement('li');li.textContent=`Ещё правил с совпадениями: ${unique.length-12}. Полный список в скопированном отчёте и в полном разборе.`;list.append(li);}
    if(r.penalties.length){for(const p of r.penalties.filter(p=>!/^хард-баны|^маркеры/.test(p.reason))){const li=document.createElement('li');li.textContent=`${H.penaltyCategory(p.reason)}: ${H.humanReason(p.reason)}, ${p.points}.`;list.append(li);}}
    const gap=H.unmeasuredLine(r);
-   reportText=`humanizer-ru / жанр: ${genre.selectedOptions[0].textContent}\nЧистота: ${r.score}/100\n`+unique.map(({s,n})=>`${spanTitle(s)}: ${n}`).join('\n')+'\nШтрафы:\n'+r.penalties.map(p=>`${H.humanReason(p.reason)}: ${p.points}`).join('\n')+(gap?'\n'+gap:'')+'\nБалл не определяет авторство и не подтверждает сохранение смысла.';
+   reportText=`humanizer-ru / жанр: ${genre.selectedOptions[0].textContent}\nБалл стиля: ${r.score}/100\n`+(readiness?readiness+'\n':'')+unique.map(({s,n})=>`${spanTitle(s)}: ${n}`).join('\n')+'\nШтрафы:\n'+r.penalties.map(p=>`${H.humanReason(p.reason)}: ${p.points}`).join('\n')+(gap?'\n'+gap:'')+'\nБалл не определяет авторство и не подтверждает сохранение смысла.';
   }catch{toast('Сканер не запустился. Обновите страницу или используйте CLI.');}
  }
- el('scan-button').addEventListener('click',()=>scan(true));input.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter')scan(true);});el('load-example').addEventListener('click',()=>{input.value=cases[currentCase].before;genre.value=cases[currentCase].genre;invalidate();scan(true);});el('clear-button').addEventListener('click',()=>{input.value='';afterInput.value='';invalidate();showPanel('empty');input.focus();});el('copy-report').addEventListener('click',()=>{if(reportText)void copy(reportText);});
+ el('scan-button').addEventListener('click',()=>scan(true));input.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter')scan(true);});el('load-example').addEventListener('click',()=>{input.value=cases[currentCase].before;genre.value=cases[currentCase].genre;invalidate();scan(true);});el('clear-button').addEventListener('click',()=>{input.value='';afterInput.value='';invalidate();showPanel('empty');input.focus();});el('copy-report').addEventListener('click',()=>{if(reportText)void copy([reportText,compareReport].filter(Boolean).join('\n\n'));});
  // «Полный разбор» открывает тот же текст на странице-инструменте: черновик
  // кладётся в localStorage этого браузера по явному клику, как там же делает «Очистить».
  el('full-review').addEventListener('click',()=>{if(!input.value.trim())return;try{localStorage.setItem('humanizer-ru:draft',JSON.stringify({text:input.value,genre:genre.value==='marketing'?'':genre.value,after:afterInput.value}));}catch{/* хранилище закрыто: страница откроется пустой */}});
- // Полная проверка фактов из facts.js (числа, имена, месяцы, ссылки, кванторы), как в расширении; без неё только числа.
- function factsOf(before:string,after:string):FactsDiff{
-  if(typeof humanizerFacts!=='undefined'&&humanizerFacts)return humanizerFacts.factsDiff(before,after);
-  const x=humanizerNumericFacts(before),y=humanizerNumericFacts(after);
-  return {lost:[...x].filter(([k])=>!y.has(k)).map(([,v])=>v),added:[...y].filter(([k])=>!x.has(k)).map(([,v])=>v),claimsAdded:[],kept:[...x].filter(([k])=>y.has(k)).length,total:x.size};
- }
  el('compare-button').addEventListener('click',()=>{
-  if(!input.value.trim()||!afterInput.value.trim()){el('compare-result').textContent='Для сравнения нужны исходник и правка.';return;}if(!russian(input.value)||!russian(afterInput.value)){el('compare-result').textContent='Обе версии должны быть на русском языке.';return;}
-  const a=humanizerScan(input.value,genre.value),b=humanizerScan(afterInput.value,genre.value),fd=factsOf(input.value,afterInput.value),lost=fd.lost,added=[...fd.added,...fd.claimsAdded];
-  el('compare-result').textContent=`Чистота: ${a.score} → ${b.score}/100.\n`+(lost.length?`Пропало: ${[...new Set(lost)].join('; ')}.\n`:'')+(added.length?`Появилось: ${[...new Set(added)].join('; ')}.\n`:'')+(!lost.length&&!added.length?'В числах, именах, датах и ссылках различий не найдено.\n':'Проверьте, намеренно ли изменены значения.\n')+'Сохранение смысла не проверено. Сверьте, к чему относятся числа, и не пропали ли условия.';
+  const result=el('compare-result'),before=input.value,after=afterInput.value;
+  clearComparison();
+  if(!before.trim()||!after.trim()){result.textContent='Для сравнения нужны исходник и правка.';return;}
+  if(!russian(before)||!russian(after)){result.textContent='Обе версии должны быть на русском языке.';return;}
+  if(!reportText)scan(false);
+  const a=humanizerScan(before,genre.value),b=humanizerScan(after,genre.value);
+  const comparison=H.compareFacts(before,after);
+  const score=document.createElement('p');
+  score.textContent=`Балл стиля: ${a.score} → ${b.score}/100.`;
+  const readiness=document.createElement('section');
+  readiness.className='editor-readiness';
+  const readinessReport=H.renderReadiness(readiness,b,afterInput);
+  result.append(H.renderComparison(comparison),readiness,score);
+  compareReport=[comparison.report,readinessReport,score.textContent].filter(Boolean).join('\n');
  });
  const installs:Record<string,{label:string;title:string;description:string;command:string;task:string}>={
   skill:{label:'ОДНА КОМАНДА',title:'Добавьте скилл своему агенту.',description:'Установщик предложит доступные агенты и место установки. Нужен Node.js с npx.',command:'npx skills add ilyautov/humanizer-ru',task:'«Отредактируй этот текст. Убери канцелярит, сохрани факты, оговорки и мой тон».'},

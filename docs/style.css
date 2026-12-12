@@ -655,13 +655,37 @@ tr:last-child td { border-bottom: none; }
 .cmp-delta { font-weight: 700; padding: 2px 8px; border-radius: 99px; background: var(--bg); border: 1px solid var(--border); font-variant-numeric: tabular-nums; }
 .cmp-delta.good { color: var(--good); } .cmp-delta.bad { color: var(--bad); }
 .cmp-verdict { margin: 10px 0 0; font-size: 0.92em; }
-.cmp-facts { margin: 8px 0 0; font-size: 0.9em; font-weight: 600; }
-.cmp-facts.good { color: var(--good); } .cmp-facts.warn { color: var(--warn); }
-.fact-list { list-style: none; padding: 0; margin: 8px 0 0; font-size: 0.9em; display: grid; gap: 6px; }
-.fact-list b { font-weight: 600; margin-right: 6px; }
-.fact-list code { font-family: var(--mono); font-size: 0.92em; padding: 1px 6px; border-radius: 4px; background: var(--bg); border: 1px solid var(--border); }
-.fact-list code.added { border-color: #e4b56c66; background: #e4b56c22; }
-.fact-list code.lost { border-color: #ef8a7366; background: #ef8a731f; text-decoration: line-through; text-decoration-color: var(--bad); }
+.editor-readiness, .comparison-facts {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-left: 2px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+.audit-result .editor-readiness { margin-top: 14px; }
+#audit-text, #audit-after, .editor-readiness { scroll-margin-top: 100px; }
+.editor-readiness, .comparison-facts.warn { border-left-color: var(--warn); }
+.editor-readiness h3, .comparison-facts h3 { margin: 0 0 4px; font-size: 22px; line-height: 1.15; }
+.editor-readiness p, .comparison-facts p { margin: 4px 0 0; }
+.editor-readiness ul, .comparison-facts ul { padding-left: 18px; margin: 6px 0; }
+.editor-readiness li + li, .comparison-facts li + li { margin-top: 6px; }
+.editor-readiness button {
+  display: block;
+  padding: 3px 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
 @media (max-width: 720px) {
   .audit-clear { margin-left: 0; }
   .cmp-scores b { font-size: 1.5em; }
