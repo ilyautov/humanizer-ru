@@ -16,9 +16,9 @@ requests>=2.34.2
 
 # LLM-судья опционально может ходить в Anthropic API (ANTHROPIC_API_KEY).
 # НЕ обязателен: по умолчанию судья работает на локальной Ollama.
-anthropic>=1.11.0
+anthropic>=2.18.0
 
 # Локальный офлайн-детектор AI-текста на transformers (eval/detectors/ru_roberta.py).
 # Самые тяжёлые зависимости — ставь только под локальный прогон с GPU/CPU-инференсом.
-transformers>=5.19.0
+transformers>=5.20.2
 torch>=2.14.1
