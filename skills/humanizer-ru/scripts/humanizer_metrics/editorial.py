@@ -11,22 +11,18 @@ _SERVICE = r"(?:услуг(?:ах|и)|поставк(?:ах|и)|доступе?(
 _ACTION = (r"(?:приостановить|ограничить|отменить|продлить|возобновить|расторгнуть|передать|начислить)"
            r" [а-яё][^\[\]/\r\n]{0,59}(?<! )")
 _DAYS = r"(?:(?:рабочих|календарных)[ \t\u00a0\u202f]+)?дней"
-# В Markdown определение метки начинается с отступа до трёх пробелов.
-# В середине строки двоеточие после поля остаётся обычной пунктуацией.
-_LINK_DEFINITION = r"(?:^|(?<=^ )|(?<=^  )|(?<=^   ))\[[^\[\]\r\n]+\]:[ \t]*\S"
-_OPERATOR = r"[=+*×÷/−-]"
+# Ссылка по метке может предшествовать её определению, адрес может быть на следующей строке.
+_LINK_DEFINITION = re.compile(r"^ {0,3}\[([^\[\]\r\n]+)\]:[ \t]*(?:\r?\n[ \t]*)?\S", re.M)
 
 READINESS = {
     "placeholder": (
-        rf"(?<!\])(?!{_LINK_DEFINITION})\[(?:"
+        r"(?<!\])\[(?:"
         r"(?:ваш(?:е|а|и)?|имя|название|дата|компания|должность|указать|число|телефон|"
         r"ссылка|город|продукт|причина|адрес|фамилия|вставьте)\b[^\[\]\r\n]{0,60}|"
         r"(?:укажите|добавьте) [^\[\]\r\n]{1,140}|"
         r"номер|сумма|валюта|срок|новая дата|контакт(?:ы|ная информация)?|часы работы|время|email|площадь|"
         r"реквизиты(?: */ *ссылка на сч[её]т)?|"
-        # [N] обозначает срок перед единицей времени, вне индекса массива и формулы.
-        rf"(?<!\w\[)(?<!{_OPERATOR}\[)(?:(?<=^[*+-] \[)|(?<!{_OPERATOR}[ \t\u00a0\u202f]\[))"
-        rf"n(?=\][ \t\u00a0\u202f]+{_DAYS}\b)|"
+        rf"(?<!\w\[)n(?=\][ \t\u00a0\u202f]+{_DAYS}\b)|"
         rf"[xn] {_DAYS}(?: */ *до (?:(?:конкретной|указанной) )?даты)?|"
         rf"{_SERVICE}(?: */ *{_SERVICE}){{1,3}}|{_ACTION}(?: */ *{_ACTION}){{1,3}}|"
         r"[^\[\]\s]{1,40}@(?:ваш[-.]домен|example)\.[a-zа-я]{2,12}"
@@ -51,11 +47,36 @@ FACTS_HELP = ("facts.ok=true означает только отсутствие 
               "При этом возможен facts.status=review_required.")
 
 
+def _reference_label(label: str) -> str:
+    return " ".join(label.lower().split())
+
+
+def _after_operator(text: str, start: int) -> bool:
+    pos = start
+    while pos and text[pos - 1] not in "\r\n" and text[pos - 1].isspace():
+        pos -= 1
+    if not pos or text[pos - 1] not in "=+*×÷/−-":
+        return False
+    # Знак с отступом в начале строки может открывать пункт списка.
+    if pos < start and text[pos - 1] in "*+-":
+        pos -= 1
+        while pos and text[pos - 1] in " \t":
+            pos -= 1
+        return bool(pos and text[pos - 1] not in "\r\n")
+    return True
+
+
 def readiness(text: str) -> list[dict]:
     masked = mask_foreign(text)
-    hits = [{"kind": kind, "start": m.start(), "end": m.end(), "text": text[m.start():m.end()]}
-            for kind, pattern in READINESS.items()
-            for m in re.finditer(pattern, masked, re.IGNORECASE | re.MULTILINE)]
+    references = {_reference_label(m[1]) for m in _LINK_DEFINITION.finditer(masked)}
+    hits = []
+    for kind, pattern in READINESS.items():
+        for m in re.finditer(pattern, masked, re.IGNORECASE | re.MULTILINE):
+            if kind == "placeholder":
+                label = _reference_label(m[0][1:-1])
+                if label in references or (label == "n" and _after_operator(masked, m.start())):
+                    continue
+            hits.append({"kind": kind, "start": m.start(), "end": m.end(), "text": text[m.start():m.end()]})
     return sorted(hits, key=lambda h: h["start"])
 
 

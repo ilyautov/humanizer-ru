@@ -374,6 +374,15 @@ test('Ссылки, цитаты, код, даты и переменные не 
   assert.deepEqual(s.queue.filter(f => f.kind === 'placeholder').map(f => f.a), [text.lastIndexOf('[срок]')]);
 });
 
+test('Ссылка по метке и формула остаются в тексте, срок в списке можно заполнить', () => {
+  const text = '📮 Подробнее в [Сумма].\r\n\r\n[СУММА]:\r\n  https://example.org\r\n\r\n' +
+    'Срок =  [N] дней + 2 дня.\r\n   - [N] дней на доставку';
+  const s = create(text);
+  assert.deepEqual(s.queue.filter(f => f.kind === 'placeholder').map(f => f.a), [text.lastIndexOf('[N]')]);
+  assert.ok(s.accept(s.current, '5'));
+  assert.equal(s.text, text.replace('- [N]', '- 5'));
+});
+
 test('Ипотека. Все места в семи группах остаются доступны в очереди', () => {
   const s = create(fixture('modern/haiku_explain_mortgage.txt'));
   assert.equal(s.queue.length, 28);

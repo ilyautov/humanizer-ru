@@ -565,10 +565,33 @@
     return { score: final, band: band(final), penalties, notes, unmeasured, effectiveBans: effBans, mutedMarkers: markers };
   }
 
+  const referenceLabel = label => label.trim().toLowerCase().replace(/\s+/gu, " ");
+
+  function afterOperator(text, start) {
+    let pos = start;
+    while (pos && /[^\S\r\n]/u.test(text[pos - 1])) pos--;
+    if (!pos || !"=+*×÷/−-".includes(text[pos - 1])) return false;
+    // В начале строки знак с отступом может открывать пункт списка.
+    if (pos < start && "*+-".includes(text[pos - 1])) {
+      pos--;
+      while (pos && /[ \t]/u.test(text[pos - 1])) pos--;
+      return pos > 0 && !/[\r\n]/u.test(text[pos - 1]);
+    }
+    return true;
+  }
+
   function readiness(text, lexical) {
+    const references = new Set();
+    for (const match of lexical.matchAll(/^ {0,3}\[([^\[\]\r\n]+)\]:[ \t]*(?:\r?\n[ \t]*)?\S/gmu)) {
+      references.add(referenceLabel(match[1]));
+    }
     const hits = [];
     for (const [kind, pattern] of Object.entries(R.readiness || {})) {
       for (const [start, end] of findAll(lexical, pattern, false, "gimu")) {
+        if (kind === "placeholder") {
+          const label = referenceLabel(lexical.slice(start + 1, end - 1));
+          if (references.has(label) || (label === "n" && afterOperator(lexical, start))) continue;
+        }
         hits.push({ kind, start, end, text: text.slice(start, end) });
       }
     }
