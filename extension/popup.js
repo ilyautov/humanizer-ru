@@ -33,8 +33,12 @@
       mem[`${area}:${key}`] = value;
     },
     async remove(area, key) {
-      try { if (hasChrome && chrome.storage[area]) { await chrome.storage[area].remove(key); return; } } catch (e) { /* нет контекста */ }
+      if (hasChrome) {
+        try { await chrome.storage[area].remove(key); return true; }
+        catch { return false; }
+      }
       delete mem[`${area}:${key}`];
+      return true;
     },
   };
 
@@ -206,6 +210,7 @@
     $("keep").hidden = original || !current;
     $("keep").textContent = typing ? "Отмена" : "Оставить";
     $("original").hidden = original || typing;
+    $("more").disabled = $("why-toggle").disabled = typing;
     $("undo").disabled = original || typing || !session.canUndo;
     $("redo").disabled = original || typing || !session.canRedo;
     statusEl.textContent = [`Балл стиля ${report.score} из 100`, $("counter").textContent, kind, title, $("todo").textContent].filter(Boolean).join(". ");
@@ -235,8 +240,13 @@
     typing = original = false;
     genreEl.value = session.genre;
     textEl.value = session.text;
-    render(change);
     save();
+    if (!globalThis.humanizerIsRussian(session.text)) {
+      showInputError(H.NOT_RUSSIAN);
+      return;
+    }
+    if ($("result").hidden) setEditing(false);
+    render(change);
   }
   function revisit(field) {
     if (!typing && session.revisit(field)) { render(); $("apply").focus(); }
@@ -253,7 +263,10 @@
       return;
     }
     const change = session.accept(item, input?.value);
-    if (change) { commit(change); $("apply").focus(); }
+    if (change) {
+      commit(change);
+      if (!$("result").hidden) $("apply").focus();
+    }
   }
   function keep() {
     if (typing) { typing = false; render(); $("apply").focus(); return; }
@@ -325,7 +338,10 @@
     const r = original ? globalThis.humanizerScan(session.original, session.genre) : session.report;
     const spans = [...session.queue, ...session.kept].filter(f => f.kind === "ban" || f.kind === "mk");
     const verdict = verdictOf(bandOf(r), spans);
-    const readiness = H.renderReadiness($("popup-readiness"), r, textEl, () => edit());
+    const readiness = H.renderReadiness($("popup-readiness"), r, textEl, () => {
+      edit();
+      revealSelection(textEl);
+    });
     if (original) $("popup-readiness").hidden = true;
     const pens = [...r.penalties].sort((a, b) => a.points - b.points);
     $("pens").innerHTML = pens.map((p) => reasonRow(p, r)).join("");
@@ -469,7 +485,8 @@
       ${stayed.length ? `<div class="cmp-block"><span class="cap">Что осталось</span>${chips(stayed, "")}</div>` : ""}
       ${gone.length ? `<details class="cmp-block why"><summary>Какие шаблоны ушли</summary>${chips(gone, "gone")}</details>` : ""}
       <div class="row"><button type="button" id="adopt" class="btn btn-sm">Заменить исходный текст исправленным</button></div>`;
-    const readiness = H.renderReadiness(cmpOut.querySelector(".editor-readiness"), rAfter, afterEl);
+    const readiness = H.renderReadiness(cmpOut.querySelector(".editor-readiness"), rAfter, afterEl,
+      () => revealSelection(afterEl));
     const factBlock = H.renderComparison(comparison);
     cmpOut.prepend(factBlock);
     if (scroll && wasHidden) factBlock.scrollIntoView({ block: "nearest" });
@@ -565,18 +582,53 @@
       updateCount();
     } else $("preferences").append($("genre-box"));
   }
+  // У textarea нет прямого доступа к координатам выделения. Измеряем
+  // высоту префикса при той же ширине и с теми же мягкими переносами.
+  function revealSelection(input) {
+    // renderReadiness устанавливает диапазон после вызова beforeJump.
+    requestAnimationFrame(() => {
+      if (document.activeElement !== input || input.selectionStart === input.selectionEnd) return;
+      const probe = input.cloneNode(false);
+      probe.removeAttribute("id");
+      probe.setAttribute("aria-hidden", "true");
+      Object.assign(probe.style, {
+        position: "fixed", visibility: "hidden", overflow: "hidden", border: "0",
+        width: input.clientWidth + "px", height: "0", minHeight: "0",
+      });
+      probe.value = input.value.slice(0, input.selectionStart + 1);
+      input.after(probe);
+      input.scrollTop = probe.scrollHeight - input.clientHeight / 2;
+      probe.remove();
+    });
+  }
   function edit(item) {
     original = typing = false;
     setEditing(true);
     textEl.focus();
-    if (item && item.kind !== "struct") textEl.setSelectionRange(item.a, item.b);
+    if (item && item.kind !== "struct") {
+      textEl.setSelectionRange(item.a, item.b);
+      revealSelection(textEl);
+    }
+  }
+  function showInputError(message) {
+    edit();
+    statusEl.textContent = "";
+    $("more").disabled = false;
+    $("run-hint").textContent = message;
+    $("run-hint").hidden = false;
+    // После точечной правки текст может перестать быть русским. Сохраняем
+    // доступ к истории, но не показываем балл даже после повтора решения.
+    if (session && !globalThis.humanizerIsRussian(session.text)) {
+      $("history").hidden = false;
+      $("cancel-edit").hidden = true;
+      $("undo").disabled = !session.canUndo;
+      $("redo").disabled = !session.canRedo;
+    }
   }
   function check({restore = false} = {}) {
     const text = textEl.value;
     if (!text.trim() || !globalThis.humanizerIsRussian(text)) {
-      edit();
-      $("run-hint").textContent = text.trim() ? H.NOT_RUSSIAN : "Сначала вставьте текст в поле выше.";
-      $("run-hint").hidden = false;
+      showInputError(text.trim() ? H.NOT_RUSSIAN : "Сначала вставьте текст в поле выше.");
       return;
     }
     if (!session) session = globalThis.humanizerEditor.create(text, genreEl.value);
@@ -586,12 +638,19 @@
     else commit();
     markedEl.focus({preventScroll: true});
   }
-  function reset() {
+  async function reset() {
+    if (pendingCleanup && !await removeTransfer(pendingCleanup)) return;
+    if (!await store.remove("local", "last")) {
+      const warning = tools.open ? $("notice") : $("run-hint");
+      const action = tools.open ? "Новый текст" : "Очистить";
+      warning.textContent = `Не удалось удалить сохранённые тексты. Нажмите «${action}» ещё раз.`;
+      warning.hidden = false;
+      return;
+    }
     clearTimeout(cmpTimer);
     session = null;
     lastCompareReport = textEl.value = afterEl.value = "";
     for (const id of ["marked", "cmp-out", "popup-readiness", "todo", "rule", "status", "findings"]) $(id).replaceChildren();
-    store.remove("local", "last");
     edit();
   }
 
@@ -636,6 +695,24 @@
   // создаём отдельную запись, которую читает только адресат.
   const toTab = $("to-tab");
   toTab.hidden = !isPopup;
+  let pendingCleanup = null;
+  async function removeTransfer(key, message = "") {
+    const removed = await store.remove("session", key);
+    pendingCleanup = removed ? null : key;
+    toTab.disabled = !removed;
+    $("cleanup").hidden = removed;
+    if (!removed) {
+      tools.close();
+      $("cleanup-error").textContent = message + "Не удалось удалить временную копию текста.";
+    }
+    return removed;
+  }
+  $("retry-transfer").addEventListener("click", async () => {
+    $("retry-transfer").disabled = true;
+    if (pendingCleanup) await removeTransfer(pendingCleanup);
+    else await start();
+    $("retry-transfer").disabled = false;
+  });
   toTab.addEventListener("click", async () => {
     if (!hasChrome || !chrome.tabs?.create || !chrome.runtime?.getURL) {
       $("notice").textContent = "Вкладка открывается только в установленном расширении.";
@@ -649,9 +726,9 @@
       await chrome.tabs.create({url: chrome.runtime.getURL("popup.html?tab=1&transfer=" + token)});
       window.close();
     } catch {
-      await store.remove("session", key);
-      $("notice").textContent = "Не удалось открыть вкладку. Текст остаётся в этом окне.";
-      toTab.disabled = false;
+      if (await removeTransfer(key, "Не удалось открыть вкладку. ")) {
+        $("notice").textContent = "Не удалось открыть вкладку. Текст остаётся в этом окне.";
+      }
     }
   });
 
@@ -664,8 +741,20 @@
 
     const token = !isPopup && params.get("transfer");
     const key = token ? "editor-transfer:" + token : "pending";
-    const incoming = await store.get("session", key);
-    if (incoming) await store.remove("session", key);
+    let incoming;
+    try {
+      if (hasChrome) incoming = (await chrome.storage.session.get(key))[key];
+    } catch {
+      // Не подменять недоступный черновик последним проверенным текстом.
+      $("edit").hidden = true;
+      $("more").disabled = true;
+      $("cleanup").hidden = false;
+      $("cleanup-error").textContent = "Не удалось прочитать переданный текст.";
+      return;
+    }
+    $("cleanup").hidden = true;
+    $("more").disabled = false;
+    if (incoming) await removeTransfer(key);
     if (token) history.replaceState(null, "", "?tab=1");
     const fresh = incoming && Date.now() - (incoming.at || 0) < 60000;
     const data = fresh ? incoming : await store.get("local", "last");

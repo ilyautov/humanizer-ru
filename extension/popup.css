@@ -170,6 +170,12 @@ ins {
 #original { margin-left: auto; padding: 0 5px; gap: 6px; font-size: 12.5px; color: var(--secondary); font-weight: 450; }
 #original svg { width: 16px; height: 16px; }
 
+#cleanup {
+  display: flex; align-items: center; gap: 8px; padding: 8px var(--gutter);
+  background: var(--panel); color: var(--marker); font-size: 13px;
+}
+#retry-transfer { min-height: 30px; padding: 0 8px; border: 1px solid var(--faint); }
+
 /* Ввод */
 textarea { resize: none; background: var(--canvas); width: 100%; border: 0; }
 textarea::placeholder, input::placeholder { color: var(--subtle); }

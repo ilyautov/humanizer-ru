@@ -107,6 +107,77 @@ def check_layout(page: Page) -> None:
     }""")
 
 
+def assert_selection_visible(source: Locator, selected: str) -> None:
+    """Сравниваем границы выбора с реальными смещениями видимых символов."""
+    expect(source).to_be_focused()
+    result = source.evaluate("""async el => {
+        await new Promise(requestAnimationFrame);
+        const box = el.getBoundingClientRect();
+        const offset = y => document.caretPositionFromPoint(box.left + 30, y).offset;
+        return {
+            first: offset(box.top + 12), last: offset(box.bottom - 12),
+            start: el.selectionStart, end: el.selectionEnd,
+            text: el.value.slice(el.selectionStart, el.selectionEnd)
+        };
+    }""")
+    assert result["text"] == selected, result
+    assert result["first"] <= result["start"] < result["end"] <= result["last"], result
+
+
+def middle_selection(page: Page, view: View) -> None:
+    before = "Время уточним в пятницу.\n" * 75
+    after = "Письмо отправлено.\n" * 75
+    scan(page, view, before + "В рамках договора всё согласовано.\n" + after)
+    page.locator("#marked mark").filter(has_text="В рамках").click()
+    page.locator("#apply").click()
+    assert_selection_visible(page.locator(view.source), "В рамках")
+    template = before.replace("\n", " ") + "Клиент [Имя]. " + after.replace("\n", " ")
+    scan(page, view, template)
+    show_details(page, view)
+    page.locator(view.readiness).get_by_role("button").filter(has_text="[Имя]").click()
+    assert_selection_visible(page.locator(view.source), "[Имя]")
+    scan(page, view, BEFORE)
+    compare(page, view, template)
+    page.locator(view.result).locator(".editor-readiness button").filter(has_text="[Имя]").click()
+    assert_selection_visible(page.locator(view.revision), "[Имя]")
+
+
+def language_after_accept(page: Page, view: View) -> None:
+    for template in ("[Имя]", "Hi [Имя]!", "Привет, [Имя]!"):
+        scan(page, view, template)
+        page.locator("#apply").click()
+        field = page.locator("#field")
+        field.fill("Alex")
+        field.press("Enter")
+        revised = template.replace("[Имя]", "Alex")
+        if template.startswith("Привет"):
+            expect(page.locator("#score")).to_be_visible()
+            assert copy(page, "#copy-text") == revised
+            continue
+        expect(page.locator("#score")).to_be_hidden()
+        expect(page.locator("#run-hint")).to_contain_text("кириллицы")
+        expect(page.locator(view.source)).to_have_value(revised)
+        page.locator("#undo").click()
+        expect(page.locator("#marked")).to_have_text(template)
+        expect(page.locator("#score")).to_be_visible()
+        page.locator("#redo").click()
+        expect(page.locator("#score")).to_be_hidden()
+        expect(page.locator(view.source)).to_have_value(revised)
+
+
+def field_draft(page: Page, view: View) -> None:
+    scan(page, view, LETTER)
+    page.locator("#apply").click()
+    page.locator("#field").fill("Светлана")
+    expect(page.locator("#more")).to_be_disabled()
+    expect(page.locator("#why-toggle")).to_be_disabled()
+    assert copy(page, "#copy-text") == LETTER
+    expect(page.locator("#field")).to_have_value("Светлана")
+    page.locator("#keep").click()
+    expect(page.locator("#more")).to_be_enabled()
+    expect(page.locator("#why-toggle")).to_be_enabled()
+
+
 def run_inline(browser: Browser, theme: str, screenshots: Path | None, width: int = 440) -> None:
     view = VIEWS[-1]
     with browser.new_context(viewport={"width": width, "height": 600},
@@ -220,6 +291,10 @@ def run_inline(browser: Browser, theme: str, screenshots: Path | None, width: in
         page.locator("#example").click()
         check_layout(page)
         capture("example")
+        if width == 440:
+            middle_selection(page, view)
+            language_after_accept(page, view)
+            field_draft(page, view)
         popup_menu(page)
         page.locator("#genre").select_option("news")
         close_tools(page)
@@ -555,11 +630,67 @@ def run_extension(playwright) -> None:
             fresh.locator("#to-tab").click()
             expect(fresh.locator("#tools")).to_contain_text("Не удалось открыть вкладку")
             assert fresh.evaluate("chrome.storage.session.get(null)") == {}
+            fresh.evaluate("""() => {
+                window.removeLocal = chrome.storage.local.remove;
+                chrome.storage.local.remove = async () => { throw Error("отказ"); };
+            }""")
+            fresh.locator("#new-btn").click()
+            expect(fresh.locator("#notice")).to_contain_text("Не удалось удалить")
+            expect(fresh.locator("#marked")).to_have_text(LETTER)
             fresh.locator("#edit-btn").click()
+            fresh.locator("#clear").click()
+            expect(fresh.locator("#run-hint")).to_contain_text("Не удалось удалить")
+            expect(fresh.locator("#text")).to_have_value(LETTER)
+            fresh.evaluate("() => { chrome.storage.local.remove = window.removeLocal; }")
             fresh.locator("#clear").click()
             fresh.reload()
             expect(fresh.locator("#text")).to_have_value("")
             assert fresh.evaluate("chrome.storage.local.get('last')") == {}
+
+            scan(fresh, view, "[Имя]")
+            fresh.locator("#apply").click()
+            fresh.locator("#field").fill("Alex")
+            fresh.locator("#field").press("Enter")
+            expect(fresh.locator("#run-hint")).to_contain_text("кириллицы")
+            fresh.reload()
+            expect(fresh.locator("#text")).to_have_value("Alex")
+            expect(fresh.locator("#run-hint")).to_contain_text("кириллицы")
+
+            # Отказ удаления одноразового ключа при получении и при ошибке открытия.
+            fresh.evaluate("""text => chrome.storage.session.set({
+                "editor-transfer:sample": {text, after: "", at: Date.now()}
+            })""", LETTER)
+            fresh.add_init_script("""
+                window.getSession = chrome.storage.session.get;
+                if (location.search.includes("transfer=sample")) {
+                    chrome.storage.session.get = async () => { throw Error("отказ чтения"); };
+                }
+                window.removeSession = chrome.storage.session.remove;
+                chrome.storage.session.remove = async () => { throw Error("отказ"); };
+            """)
+            fresh.goto(url + "/popup.html?tab=1&transfer=sample")
+            expect(fresh.locator("#cleanup")).to_contain_text("Не удалось прочитать")
+            expect(fresh.locator("#marked")).to_be_hidden()
+            fresh.evaluate("() => { chrome.storage.session.get = window.getSession; }")
+            fresh.locator("#retry-transfer").click()
+            expect(fresh.locator("#marked")).to_have_text(LETTER)
+            expect(fresh.locator("#cleanup")).to_contain_text("Не удалось удалить")
+            fresh.evaluate("() => { chrome.storage.session.remove = window.removeSession; }")
+            fresh.locator("#retry-transfer").click()
+            expect(fresh.locator("#cleanup")).to_be_hidden()
+            assert fresh.evaluate("chrome.storage.session.get(null)") == {}
+            fresh.goto(url + "/popup.html")
+            expect(fresh.locator("#marked")).to_have_text(LETTER)
+            popup_menu(fresh)
+            fresh.evaluate("() => { chrome.tabs.create = async () => { throw Error('denied'); }; }")
+            fresh.locator("#to-tab").click()
+            expect(fresh.locator("#cleanup")).to_contain_text("Не удалось открыть вкладку")
+            expect(fresh.locator("#cleanup")).to_contain_text("Не удалось удалить")
+            expect(fresh.locator("#marked")).to_have_text(LETTER)
+            fresh.evaluate("() => { chrome.storage.session.remove = window.removeSession; }")
+            fresh.locator("#retry-transfer").click()
+            expect(fresh.locator("#cleanup")).to_be_hidden()
+            assert fresh.evaluate("chrome.storage.session.get(null)") == {}
         finally:
             ctx.close()
 
