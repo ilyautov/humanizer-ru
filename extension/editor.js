@@ -40,13 +40,29 @@
       }
     }
     if (stack.length) mask.fill(1, start);
-    // Сканер не маскирует прямую речь с тире, HTML и отступ кода.
-    for (const m of prose.matchAll(/^(?: {4}|\t|[ \t]*[\u2013\u2014-][ \t]).*$/gm)) {
-      mask.fill(1, m.index, m.index + m[0].length);
+    // Перенос строки внутри реплики не завершает её. Пустая строка
+    // начинает новый абзац. CRLF читаем как один перенос.
+    let dialogue = false;
+    for (const m of prose.matchAll(/[^\r\n]*(?:\r\n?|\n|$)/g)) {
+      const line = m[0];
+      if (!line.trim()) dialogue = false;
+      else if (/^[\u2013\u2014-]\s/u.test(line.trimStart())) dialogue = true;
+      if (dialogue || /^(?: {4}|\t)/.test(line)) mask.fill(1, m.index, m.index + line.length);
     }
-    for (const m of prose.matchAll(/<(code|pre)\b[\s\S]*?(?:<\/\1\s*>|$)/giu)) {
-      mask.fill(1, m.index, m.index + m[0].length);
+    // Разбираем только границы тегов. Учитываем вложенные цитаты,
+    // не ищем конец каждого открытого блока повторным проходом по тексту.
+    const tags = [];
+    for (const m of prose.matchAll(/<(\/?)(code|pre|blockquote|q)(?=[\s>])[^<>]*>/giu)) {
+      const name = m[2].toLowerCase();
+      if (!m[1]) {
+        if (!tags.length) start = m.index;
+        tags.push(name);
+      } else if (tags.at(-1) === name) {
+        tags.pop();
+        if (!tags.length) mask.fill(1, start, m.index + m[0].length);
+      }
     }
+    if (tags.length) mask.fill(1, start);
     const fence = prose.search(/^ {0,3}(?:`{3,}|~{3,})/m);
     if (fence >= 0) mask.fill(1, fence);
     return mask;

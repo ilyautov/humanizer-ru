@@ -296,3 +296,21 @@ test('Прямая речь, код и неоднозначная пунктуа
   ];
   assert.deepEqual(unsafe.filter(text => create(text).queue.some(f => f.proposal)), []);
 });
+
+for (const [label, quote] of [
+  ['Неразрывный пробел после тире', 'Он сказал:\n\u2014\u00a0Для вас в рамках акции будет скидка.'],
+  ['Перенос прямой речи', 'Я ответил:\n\u2014 Добрый день.\nДля вас в рамках акции будет скидка.'],
+  ['Узкий пробел и перенос CRLF', '\u2013\u202fДобрый день.\r\nСтоит отметить, что в рамках акции будет скидка.'],
+  ['Цитата blockquote', '<blockquote>Добрый день. Стоит отметить, что в рамках акции будет скидка.</blockquote>'],
+  ['Цитата q', '<q>Добрый день. Стоит отметить, что в рамках акции будет скидка.</q>'],
+  ['Вложенные HTML-цитаты', '<Q cite="ответ"><q>Хорошо.</q> Стоит отметить, что в рамках акции будет скидка.</Q>'],
+]) {
+  test(label + '. В цитате только ручная правка, дальше обе замены доступны', () => {
+    const text = quote + '\n\nСтоит отметить, что в рамках акции доставка бесплатная.';
+    const s = create(text);
+    const inside = s.queue.filter(f => f.a < quote.length);
+    assert.ok(inside.some(f => f.name === 'в рамках'));
+    assert.deepEqual(inside.filter(f => f.proposal), []);
+    assert.deepEqual(s.queue.filter(f => f.proposal).map(f => f.proposal.type), ['intro', 'promo']);
+  });
+}
