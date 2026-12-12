@@ -12,7 +12,8 @@ on:
 
 jobs:
   eval:
-    runs-on: ubuntu-latest
+    # Playwright 1.60 устанавливает зависимости Chromium на Ubuntu 24.04.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -167,6 +168,7 @@ jobs:
           python scripts/test_score.py
           python scripts/test_scan.py
           python scripts/test_facts_numbers.py
+          python scripts/test_editorial.py
           python scripts/test_scan_gate.py
           python scripts/test_mcp_server.py
 
@@ -195,3 +197,4 @@ jobs:
           python scripts/test_score.py
           python scripts/test_scan.py
           python scripts/test_facts_numbers.py
+          python scripts/test_editorial.py

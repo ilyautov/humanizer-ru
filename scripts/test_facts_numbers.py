@@ -54,7 +54,7 @@ class NumericFactsTests(unittest.TestCase):
             const text = require('fs').readFileSync(0, 'utf8');
             console.log(JSON.stringify([...humanizerFacts.extractFacts(text).hard.keys()]));
         """
-        js = json.loads(subprocess.check_output(["node", "-e", source], cwd=ROOT, input=text, text=True))
+        js = json.loads(subprocess.check_output(["node", "-e", source], cwd=ROOT, input=text, encoding="utf-8"))
         for runtime, keys in [("js", js), ("py", extract_facts(text).hard)]:
             with self.subTest(runtime=runtime):
                 self.assertEqual({k for k in keys if k.startswith(("код:", "ссылка:"))},

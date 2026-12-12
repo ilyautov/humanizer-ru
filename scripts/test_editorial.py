@@ -19,7 +19,7 @@ def browser(expression, items):
       const items = JSON.parse(require("fs").readFileSync(0,"utf8"));
       console.log(JSON.stringify(items.map(item => """ + expression + ")));"
     return json.loads(subprocess.check_output(
-        ["node", "-e", source], input=json.dumps(items), cwd=ROOT, text=True))
+        ["node", "-e", source], input=json.dumps(items), cwd=ROOT, encoding="utf-8"))
 
 
 class EditorialTests(unittest.TestCase):
@@ -103,7 +103,7 @@ class EditorialTests(unittest.TestCase):
             path = Path(d)/"before"
             path.write_text(pairs[1][0],encoding="utf-8")
             result = subprocess.run([sys.executable,str(SCRIPTS/"scan.py"),"-","--before",str(path),
-                                     "--strict","--json"],input=pairs[1][1],capture_output=True,text=True)
+                                     "--strict","--json"],input=pairs[1][1],capture_output=True,encoding="utf-8")
             self.assertEqual(result.returncode,2,result.stderr)
             self.assertEqual(json.loads(result.stdout)["facts"]["status"], "review_required")
 
@@ -141,14 +141,14 @@ class EditorialTests(unittest.TestCase):
 
     def test_report_guidance(self):
         cli = [sys.executable, str(SCRIPTS/"scan.py")]
-        help_text = subprocess.check_output(cli + ["--help"], text=True)
+        help_text = subprocess.check_output(cli + ["--help"], encoding="utf-8")
         description = next(t["description"] for t in TOOLS if t["name"] == "compare_texts")
         for text in (help_text, description):
             self.assertIn("facts.ok=true", text)
             self.assertIn("facts.status=review_required", text)
         for text, action in [("Вот вариант ответа:", "Уберите реплику"),
                              ("Примечание для редактора:", "Выполните указание")]:
-            self.assertIn(action, subprocess.check_output(cli+["-"], input=text, text=True))
+            self.assertIn(action, subprocess.check_output(cli+["-"], input=text, encoding="utf-8"))
             self.assertIn(action, call_tool("scan_text", {"text":text})["content"][0]["text"])
 
     def test_strict_compatibility(self):
@@ -158,7 +158,7 @@ class EditorialTests(unittest.TestCase):
             for flags, text, code in [([], "Мы продаём адреса.",0), (["--strict"],"Мы продаём адреса.",2),
                                        (["--strict"],"Мы не продаём адреса.",0)]:
                 run = subprocess.run([sys.executable,str(SCRIPTS/"scan.py"),"-","--before",str(path),"--json",*flags],
-                                     input=text,capture_output=True,text=True)
+                                     input=text,capture_output=True,encoding="utf-8")
                 self.assertEqual(run.returncode,code,run.stderr)
                 self.assertTrue(json.loads(run.stdout)["facts"]["ok"])
 
@@ -187,7 +187,7 @@ class EditorialTests(unittest.TestCase):
         self.assertEqual(scan_report(cases[0][0]).score.score, 90)
         self.assertIn("Перед отправкой", call_tool("scan_text", {"text":cases[0][0]})["content"][0]["text"])
         self.assertIn("Перед отправкой", subprocess.check_output(
-            [sys.executable, str(SCRIPTS/"scan.py"), "-"], text=True, input="Привет, [Имя]!"))
+            [sys.executable, str(SCRIPTS/"scan.py"), "-"], encoding="utf-8", input="Привет, [Имя]!"))
 
 
 if __name__ == "__main__":
