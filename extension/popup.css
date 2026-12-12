@@ -125,6 +125,10 @@ mark.field {
 }
 mark.field.cur { background: color-mix(in srgb, var(--marker) 14%, transparent); }
 mark.inked, mark.proposal, del { background: transparent; text-decoration: none; }
+mark.proposal:not(.inked) del {
+  text-decoration: line-through solid var(--review) 1.5px;
+  background: color-mix(in srgb, var(--review) 7%, transparent);
+}
 .ink { position: relative; white-space: nowrap; border-radius: 3px; }
 .field .ink { padding-inline: .12em; background: color-mix(in srgb, var(--marker) 10%, transparent); }
 .cur .ink { background: color-mix(in srgb, var(--review) 7%, transparent); }
@@ -154,6 +158,7 @@ ins {
 }
 #desk .row { min-height: 30px; }
 #kind { color: var(--review); font-size: 13px; font-weight: 540; gap: 7px; }
+#to-group { margin-left: -7px; padding: 5px 7px; color: var(--review); font-size: 13px; font-weight: 540; gap: 4px; }
 #kind.field, #run-hint, .lang-warn { color: var(--marker); }
 #kind.done, .z-good, .up { color: var(--good); }
 #steer { gap: 2px; margin-right: -7px; flex: none; }
@@ -196,10 +201,27 @@ dialog {
   border: 1px solid var(--faint); overflow-wrap: anywhere;
 }
 dialog::backdrop { background: #0c151169; }
-#tools[open] { display: flex; flex-direction: column; }
+#tools[open], #places[open] { display: flex; flex-direction: column; }
 .dialog-head { flex: none; padding: 10px 15px 10px 20px; border-bottom: 1px solid var(--faint); }
 .dialog-head button { width: 32px; height: 32px; }
 #close-tools { margin-left: auto; }
+#place-list {
+  margin: 0; padding: 6px 10px 10px; list-style: none; overflow-y: auto; scrollbar-width: thin;
+  counter-reset: place; scroll-padding: 6px;
+}
+#place-list button {
+  width: 100%; padding: 10px; gap: 12px; text-align: left; justify-content: flex-start;
+  font: 17px/1.37 var(--font); counter-increment: place; scroll-margin: 4px;
+}
+#place-list button::before {
+  content: counter(place); align-self: flex-start; min-width: 2ch; color: var(--subtle);
+  font: 12px/23px var(--mono); text-align: right;
+}
+#place-list [aria-current] { background: var(--near); }
+#place-list [aria-current]::before, #place-list strong {
+  color: color-mix(in srgb, var(--review) 90%, var(--foreground));
+}
+#place-list strong { text-decoration: underline; text-underline-offset: 3px; }
 .tool-content { padding: 12px 20px 16px; overflow-y: auto; scrollbar-width: thin; }
 #options > button, #editor-options button, #exports button {
   width: 100%; padding: 8px; justify-content: flex-start; text-align: left;

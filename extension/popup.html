@@ -74,6 +74,10 @@
     <section id="desk" aria-labelledby="rule">
       <div class="row">
         <div id="kind"></div>
+        <button id="to-group" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>
+          К группе
+        </button>
         <div id="steer">
           <button id="prev" aria-label="Предыдущее замечание" title="Предыдущее (←)">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>
@@ -96,6 +100,16 @@
       </div>
     </section>
   </main>
+
+  <dialog id="places" aria-labelledby="places-title">
+    <div class="row dialog-head">
+      <h2 id="places-title"></h2>
+      <button id="close-places" aria-label="Закрыть">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <ol id="place-list"></ol>
+  </dialog>
 
   <dialog id="tools" aria-labelledby="tools-title">
     <div class="row dialog-head">

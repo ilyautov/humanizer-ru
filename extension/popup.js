@@ -59,6 +59,11 @@
   const bandOf = H.bandOf;
 
   let session = null, original = false, typing = false;
+  const currentGroup = () => session.groups[session.groupIndex];
+  // Ссылка совпадает только до следующего решения. При отмене модель
+  // возвращает выбранное место, а панель снова показывает сводку группы.
+  let detail = null;
+  const inGroup = () => currentGroup()?.items.length > 1 && detail !== session.current;
   const visibleText = () => original ? session.original : session.text;
   const isField = item => item.kind === "placeholder";
   const isName = item => /(?:^|[^а-яё])имя(?:[^а-яё]|$)/iu.test(item.name);
@@ -82,7 +87,7 @@
     summary.replaceChildren();
     if (original) { summary.textContent = "До правок"; return; }
     const fields = activeFields();
-    const count = session.queue.length - fields.length;
+    const count = session.groups.length - fields.length;
     const total = fields.length + keptFields().length;
     if (total) {
       const button = document.createElement("button");
@@ -140,10 +145,10 @@
         html += `<input id="field" required autocomplete="off" aria-label="${esc(label)}" placeholder="${esc(label)}" size="10">`;
       } else {
         const preview = active && proposal;
-        const inked = proposal || (isField(item) && b - a <= 10);
+        const inked = (proposal && proposal.type !== "offer") || (isField(item) && b - a <= 10);
         const cls = [isField(item) ? "field" : item.kind, active && "cur", preview && "proposal", inked && "inked"].filter(Boolean).join(" ");
         const words = inked ? ink(fragment(a, b), isField(item), preview) : fragment(a, b);
-        const insertion = preview?.type === "promo" ? `<ins>${esc(proposal.after)}</ins>` : "";
+        const insertion = ["promo", "now", "plain"].includes(preview?.type) ? `<ins>${esc(proposal.after)}</ins>` : "";
         const label = `Показать замечание к фразе «${text.slice(a, b)}»`;
         html += `<mark role="button" tabindex="0" data-i="${i}" class="${cls}" aria-label="${esc(label)}" aria-pressed="${active}">` +
           (preview ? `<del>${words}${fragment(b, end)}</del>${insertion}` : words) + "</mark>";
@@ -163,6 +168,13 @@
     }
   }
 
+  const groupedAdvice = new Map([
+    [DASH_NAME, ["Пунктуация", "Длинное тире", "Оставьте тире там, где нужна пауза. В остальных местах проверьте, подойдёт ли точка или запятая."]],
+    ["markdown-подзаголовок ##", ["Разметка", "Заголовки Markdown", "Если редактор не поддерживает Markdown, уберите решётки перед заголовками."]],
+    ["жирный подзаголовок **…**", ["Разметка", "Жирные подзаголовки", "Проверьте, превратятся ли звёздочки в жирный шрифт при публикации."]],
+    ["эмодзи вместо маркеров списка", ["Оформление", "Эмодзи в списке", "Проверьте, помогают ли значки отличать пункты списка друг от друга."]],
+  ]);
+
   function describe(item) {
     if (isField(item)) {
       const name = isName(item);
@@ -177,7 +189,28 @@
     if (item.proposal?.type === "promo") return ["nib", "Канцелярит", "«По акции» короче на слово", "Условие акции остаётся в письме.", "Принять"];
     if (item.proposal?.type === "intro") {
       const title = session.text.slice(item.b).startsWith(" в рамках акции") ? "Начните с условия акции" : "Начните сразу с сути";
-      return ["strike", "Лишняя вводная", title, "Уберите «Стоит отметить, что».", "Убрать вводную"];
+      return ["strike", "Лишняя вводная", title, `Уберите «${session.text.slice(item.a, item.b)}».`, "Убрать вводную"];
+    }
+    if (item.proposal?.type === "now") {
+      return ["nib", "Канцелярит", "Скажите короче", "Вместо трёх слов достаточно одного.", "Принять"];
+    }
+    if (item.proposal?.type === "plain") {
+      const {before, after} = item.proposal;
+      return ["nib", "Канцелярит", `«${after}» вместо «${before}»`, "Проверьте, ясно ли, о чём идёт речь.", "Принять"];
+    }
+    if (item.proposal?.type === "offer") {
+      return ["strike", "Перед отправкой", "Убрать последний абзац?", "В нём осталось предложение доработать текст.", "Убрать приписку"];
+    }
+    if (item.name === "предложение доработки") {
+      return ["nib", "Перед отправкой", "Предложение помощи", "Оставьте фразу, если вы сами предлагаете помощь читателю.", manual];
+    }
+    if (groupedAdvice.has(item.name)) {
+      const [kind, title, hint] = groupedAdvice.get(item.name);
+      const items = currentGroup().items;
+      if (items.length === 1) return ["nib", kind, title, hint, manual];
+      const group = inGroup();
+      const count = group ? num(items.length, "место", "места", "мест") : `место ${items.indexOf(item) + 1} из ${items.length}`;
+      return ["nib", kind, `${title} · ${count}`, hint, group ? "Показать места" : manual];
     }
     if (/^в рамках$/iu.test(item.name)) {
       return ["nib", item.cat, "Уточните смысл оборота", "Проверьте, подходит ли здесь «по», «при» или «во время».", manual];
@@ -186,7 +219,8 @@
   }
 
   function renderDesk(report) {
-    const {current, index, queue, accepted, kept} = session;
+    const {current, groupIndex, groups, accepted, kept} = session;
+    const grouped = !original && inGroup();
     const field = keptFields()[0];
     let details;
     if (original) {
@@ -199,6 +233,8 @@
         field ? "В тексте осталось поле " : "Перечитайте текст перед отправкой.", "Редактировать"];
     }
     const [symbol, kind, title, advice, action] = details;
+    $("to-group").hidden = original || !current || detail !== current || currentGroup().items.length < 2;
+    $("kind").hidden = !$("to-group").hidden;
     $("kind").className = symbol === "field" ? "field" : symbol === "check" ? "done" : "";
     $("kind").innerHTML = icon(symbol) + esc(kind);
     $("rule").textContent = title;
@@ -210,11 +246,14 @@
       $("todo").append(link, ".");
     }
     $("steer").hidden = original || !current || typing;
-    $("counter").textContent = current && !original ? `${index + 1} из ${queue.length}` : "";
-    $("prev").disabled = $("next-f").disabled = queue.length < 2;
+    $("counter").textContent = current && !original ? `${groupIndex + 1} из ${groups.length}` : "";
+    $("prev").disabled = $("next-f").disabled = groups.length < 2;
     $("apply").innerHTML = (typing || (!original && current?.proposal) ? icon("check") : "") + esc(action);
+    if (grouped) $("apply").setAttribute("aria-haspopup", "dialog");
+    else $("apply").removeAttribute("aria-haspopup");
     $("keep").hidden = original || !current;
-    $("keep").textContent = typing ? "Отмена" : "Оставить";
+    $("keep").textContent = typing ? "Отмена" : grouped ? "Оставить все" : "Оставить";
+    $("keep").title = grouped ? "Оставить все места этого правила без изменений" : "";
     $("original").hidden = original || typing;
     $("more").disabled = $("why-toggle").disabled = typing;
     $("undo").disabled = original || typing || !session.canUndo;
@@ -229,16 +268,64 @@
     renderDesk(report);
     renderMarked(change);
   }
-  function select(index) {
+  function select(index, one = false) {
     if (typing || !session.select(index)) return;
+    detail = one ? session.current : null;
     const fromMark = document.activeElement.closest("mark");
     render();
     if (fromMark) (markedEl.querySelector(".cur") || $("apply")).focus({preventScroll: true});
   }
   function step(by) {
-    const length = session.queue.length;
-    if (length > 1) select((session.index + by + length) % length);
+    const {groups, groupIndex} = session;
+    if (groups.length < 2) return;
+    const next = groups[(groupIndex + by + groups.length) % groups.length];
+    select(session.queue.indexOf(next.items[0]));
   }
+  function backToGroup() {
+    detail = null;
+    renderDesk(session.report);
+    $("apply").focus();
+  }
+
+  const places = $("places"), placeList = $("place-list");
+  function showPlaces() {
+    const {text, current} = session;
+    $("places-title").textContent = $("rule").textContent;
+    placeList.replaceChildren();
+    for (const item of currentGroup().items) {
+      const {a, b} = item;
+      const row = document.createElement("li");
+      const button = document.createElement("button");
+      const snippet = document.createElement("span");
+      const match = document.createElement("strong");
+      match.textContent = text.slice(a, b);
+      const left = text.slice(Math.max(0, a - 30), a).split("\n").at(-1);
+      const right = text.slice(b, b + 38).split("\n")[0];
+      snippet.append(left.length < 30 ? left : "…" + left.replace(/^\S*\s*/u, ""),
+        match, right.length < 38 ? right : right.replace(/\s*\S*$/u, "") + "…");
+      button.append(snippet);
+      if (item === current) button.setAttribute("aria-current", "true");
+      button.addEventListener("click", () => {
+        places.close();
+        select(session.queue.indexOf(item), true);
+        $("apply").focus();
+      });
+      row.append(button);
+      placeList.append(row);
+    }
+    places.showModal();
+    placeList.querySelector("[aria-current]").focus();
+  }
+  $("close-places").addEventListener("click", () => places.close());
+  $("to-group").addEventListener("click", backToGroup);
+  placeList.addEventListener("keydown", ev => {
+    if (ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+    const row = ev.target.closest("li");
+    if (!row) return;
+    const next = {Home: placeList.firstElementChild, End: placeList.lastElementChild,
+      ArrowUp: row.previousElementSibling, ArrowDown: row.nextElementSibling}[ev.key];
+    if (next) { ev.preventDefault(); next.firstElementChild.focus(); }
+  });
   function save() {
     store.set("local", "last", {text: session.text, after: afterEl.value});
   }
@@ -259,6 +346,7 @@
   }
   function apply() {
     if (original) { original = false; render(); return; }
+    if (inGroup()) { showPlaces(); return; }
     const item = session.current;
     if (!item || (!item.proposal && !isField(item))) { edit(item); return; }
     if (isField(item) && !typing) { typing = true; render(); return; }
@@ -276,16 +364,29 @@
   }
   function keep() {
     if (typing) { typing = false; render(); $("apply").focus(); return; }
-    if (session.keep(session.current)) {
-      render();
-      if (!session.current) $("apply").focus();
+    const group = currentGroup();
+    if (!group) return;
+    if (inGroup()) {
+      if (!session.keepGroup(group)) return;
+    } else {
+      // При разборе по одному остаёмся на соседнем месте того же правила.
+      // Текст не менялся, поэтому после решения ищем место по смещению.
+      const i = group.items.indexOf(session.current);
+      const next = group.items[i + 1] || group.items[i - 1];
+      if (!session.keep(session.current)) return;
+      if (next) {
+        session.select(session.queue.findIndex(item => item.a === next.a));
+        detail = session.current;
+      }
     }
+    render();
+    if (!session.current) $("apply").focus();
   }
   function navigate(event) {
     const mark = event.target.closest("mark");
     if (mark && (!event.key || event.key === "Enter" || event.key === " ")) {
       event.preventDefault();
-      select(Number(mark.dataset.i));
+      select(Number(mark.dataset.i), true);
     }
   }
   markedEl.addEventListener("click", navigate);
@@ -306,6 +407,10 @@
       return;
     }
     if (ev.altKey || ev.metaKey || ev.ctrlKey || ev.shiftKey || !getSelection().isCollapsed) return;
+    if (ev.key === "Escape" && !$("to-group").hidden) {
+      ev.preventDefault();
+      backToGroup();
+    }
     if (ev.key === "ArrowLeft" || ev.key === "ArrowRight") {
       ev.preventDefault();
       step(ev.key === "ArrowLeft" ? -1 : 1);
@@ -660,9 +765,9 @@
       return;
     }
     clearTimeout(cmpTimer);
-    session = null;
+    session = detail = null;
     lastCompareReport = textEl.value = afterEl.value = "";
-    for (const id of ["marked", "cmp-out", "popup-readiness", "todo", "rule", "status", "findings"]) $(id).replaceChildren();
+    for (const id of ["marked", "place-list", "places-title", "cmp-out", "popup-readiness", "todo", "rule", "status", "findings"]) $(id).replaceChildren();
     edit();
   }
 

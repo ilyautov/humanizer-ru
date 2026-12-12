@@ -19,6 +19,10 @@ ROOT = Path(__file__).resolve().parents[1]
 CORPUS = ROOT / "eval/corpus/modern"
 SONNET = (CORPUS / "sonnet_h_reply_app.txt").read_text(encoding="utf-8")
 QWEN = (CORPUS / "qwen25_review_reply.txt").read_text(encoding="utf-8")
+MORTGAGE = (CORPUS / "haiku_explain_mortgage.txt").read_text(encoding="utf-8")
+TWO_DASHES = "День <b>первый</b> — вторник. День второй — среда."
+OFFER = ("Хотите, чтобы я развернул эту идею дальше, или изменил тон/акцент? "
+         "Могу сделать более техническим, более саркастичным или более практичным.")
 BEFORE = "Анне перечислили 30 000 рублей. Борису перевели 50 000 рублей."
 SWAPPED = "Анне перечислили 50 000 рублей. Борису перевели 30 000 рублей."
 REORDERED = "Борису перевели 50 000 рублей. Анне перечислили 30 000 рублей."
@@ -216,6 +220,171 @@ def intro_preview(page: Page, view: View) -> None:
         assert copy(page, "#copy-text") == preview
 
 
+def grouped_review(page: Page, view: View, capture) -> None:
+    def button(name):
+        return page.get_by_role("button", name=name, exact=True)
+
+    scan(page, view, MORTGAGE)
+    places = button("Показать места")
+    expect(places).to_be_visible()
+    expect(page.locator("#rule")).to_have_text("Длинное тире · 11 мест")
+    expect(page.locator("#findings")).to_have_text("7 замечаний")
+    expect(page.locator("#counter")).to_have_text("1 из 7")
+    marks = page.locator("#marked mark")
+    expect(marks).to_have_count(28)
+    dashes = marks.filter(has_text="—")
+    expect(dashes).to_have_count(11)
+    score = page.locator(view.score).inner_text()
+    check_layout(page)
+    capture("group")
+    page.keyboard.press("ArrowRight")
+    expect(page.locator("#counter")).to_have_text("2 из 7")
+    expect(places).to_be_hidden()
+    page.locator("#prev").click()
+    popup_menu(page)
+    report = copy(page, view.copy)
+    assert "Длинное тире ×11" in report, report
+    close_tools(page)
+
+    places.press("Enter")
+    dialog = page.get_by_role("dialog")
+    rows = dialog.get_by_role("listitem").get_by_role("button")
+    expect(rows).to_have_count(11)
+    expect(rows.first).to_be_focused()
+    expect(rows.last).to_contain_text("Главное")
+    assert dialog.evaluate("el => el.scrollWidth <= el.clientWidth")
+    capture("places")
+    page.keyboard.press("Escape")
+    expect(places).to_be_focused()
+    page.keyboard.press("Enter")
+    page.keyboard.press("End")
+    expect(rows.last).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(dialog).to_be_hidden()
+    expect(dashes.last).to_have_attribute("aria-pressed", "true")
+    expect(dashes.last).to_be_in_viewport()
+    expect(button("Исправить вручную")).to_be_focused()
+    check_layout(page)
+    capture("place")
+    button("Исправить вручную").click()
+    assert page.locator(view.source).evaluate("el => el.selectionStart === el.value.lastIndexOf('—')")
+    assert_selection_visible(page.locator(view.source), "—")
+    page.locator("#cancel-edit").click()
+    button("Оставить").click()
+    expect(dashes).to_have_count(10)
+    expect(dashes.last).to_have_attribute("aria-pressed", "true")
+    expect(button("К группе")).to_be_visible()
+    dashes.last.press("Space")
+    expect(dashes.last).to_be_focused()
+    button("К группе").click()
+    expect(page.locator("#rule")).to_have_text("Длинное тире · 10 мест")
+    expect(places).to_be_focused()
+    button("Оставить все").click()
+    expect(dashes).to_have_count(0)
+    expect(marks).to_have_count(17)
+    expect(page.locator("#counter")).to_have_text("1 из 6")
+    expect(page.locator(view.score)).to_have_text(score)
+    assert copy(page, "#copy-text") == MORTGAGE
+    popup_menu(page)
+    assert copy(page, view.copy) == report
+    close_tools(page)
+    page.locator("#undo").click()
+    expect(dashes).to_have_count(10)
+    expect(dashes.last).to_have_attribute("aria-pressed", "true")
+    places.click()
+    expect(rows.last).to_be_focused()
+    page.keyboard.press("Escape")
+    page.locator("#redo").click()
+    expect(dashes).to_have_count(0)
+    page.locator("#next-f").click()
+    expect(page.locator("#rule")).to_contain_text("5 мест")
+    button("Оставить все").click()
+    expect(page.locator("#rule")).to_contain_text("8 мест")
+    expect(marks).to_have_count(12)
+
+    scan(page, view, TWO_DASHES)
+    expect(page.locator("#counter")).to_have_text("1 из 1")
+    expect(page.locator("#next-f")).to_be_disabled()
+    places.click()
+    expect(rows.first).to_contain_text("<b>первый</b>")
+    expect(rows.locator("b")).to_have_count(0)
+    rows.last.click()
+    page.keyboard.press("Escape")
+    expect(places).to_be_focused()
+    button("Оставить все").click()
+    expect(page.locator("#rule")).to_have_text("Исправлено 0, оставлено 2")
+    expect(page.locator("#undo")).to_be_enabled()
+    page.locator("#undo").click()
+    expect(dashes.last).to_have_attribute("aria-pressed", "true")
+    dashes.last.click()
+    button("Оставить").click()
+    expect(button("Оставить все")).to_be_hidden()
+    expect(button("Оставить")).to_be_visible()
+    expect(dashes).to_have_count(1)
+    check_layout(page)
+
+    for text, selected in [
+        ("Товар\n✅Год\n✅ Оплата\n✅\uFE0FПеревод", "✅\uFE0F"),
+        ("Фото\n## Как проверить статус\nОкно\n## Условия договора", "## Условия"),
+        ("Товар\n**Кратко о товаре**\nПродажи\n**Продолжение**\n", "**Продолжение**"),
+    ]:
+        scan(page, view, text)
+        places.click()
+        expect(rows.last.locator("strong")).to_have_text(selected)
+        rows.last.click()
+        expect(button("К группе")).to_be_visible()
+        button("Исправить вручную").click()
+        assert_selection_visible(page.locator(view.source), selected)
+
+
+def new_proposals(page: Page, view: View, capture) -> None:
+    for source, before, after in [
+        ("На данный момент заказ готов.", "На данный момент", "Сейчас"),
+        ("В данный момент заказ готов.", "В данный момент", "Сейчас"),
+        ("Данный подход нам подходит.", "Данный", "Этот"),
+    ]:
+        scan(page, view, source)
+        expect(page.locator("#marked del")).to_have_text(before)
+        expect(page.locator("#marked ins")).to_have_text(after)
+        assert copy(page, "#copy-text") == source
+        check_layout(page)
+        capture("plain" if after == "Этот" else "now")
+        page.get_by_role("button", name="Принять", exact=True).click()
+        assert copy(page, "#copy-text") == source.replace(before, after)
+        page.locator("#undo").click()
+        assert copy(page, "#copy-text") == source
+
+    scan(page, view, "Важно отметить, что заказ готов.")
+    expect(page.locator("#todo")).to_contain_text("Важно отметить, что")
+    expect(page.locator("#marked")).to_contain_text("Заказ готов.")
+    page.locator("#apply").click()
+    assert copy(page, "#copy-text") == "Заказ готов."
+
+    body = "Письмо отправлено."
+    source = body + "\n\n" + OFFER + "\n\n"
+    popup_menu(page)
+    page.locator("#new-btn").click()
+    scan(page, view, source)
+    expect(page.locator("#marked del")).to_have_text(OFFER)
+    expect(page.locator("#marked ins")).to_have_count(0)
+    assert copy(page, "#copy-text") == source
+    check_layout(page)
+    capture("offer")
+    page.get_by_role("button", name="Убрать приписку").click()
+    assert copy(page, "#copy-text") == body
+    page.locator("#original").click()
+    assert copy(page, "#copy-text") == source
+    page.locator("#apply").click()
+    page.locator("#undo").click()
+    assert copy(page, "#copy-text") == source
+    expect(page.locator("#marked del")).to_have_text(OFFER)
+
+    scan(page, view, "Добрый день! Хотите, чтобы я помог вам заполнить заявку?")
+    expect(page.locator("#marked del")).to_have_count(0)
+    page.get_by_role("button", name="Исправить вручную").click()
+    expect(page.locator(view.source)).to_be_focused()
+
+
 def run_inline(browser: Browser, theme: str, screenshots: Path | None, width: int = 440) -> None:
     view = VIEWS[-1]
     with browser.new_context(viewport={"width": width, "height": 600},
@@ -232,6 +401,17 @@ def run_inline(browser: Browser, theme: str, screenshots: Path | None, width: in
             if screenshots:
                 page.screenshot(path=screenshots / f"editor-{width}-{theme}-{stage}.png")
 
+        grouped_review(page, view, capture)
+        new_proposals(page, view, capture)
+        if width == 440:
+            page.set_viewport_size({"width": 440, "height": 498})
+            def compact(stage):
+                capture("compact-" + stage)
+
+            grouped_review(page, view, compact)
+            new_proposals(page, view, compact)
+            page.set_viewport_size({"width": 440, "height": 600})
+        page.locator("#clear").click()
         scan(page, view, LETTER)
         expect(button("Вписать имя")).to_be_visible()
         expect(page.locator("#counter")).to_have_text("1 из 3")
@@ -600,6 +780,13 @@ def run_extension(playwright) -> None:
             assert page.evaluate("chrome.runtime.getManifest().name").startswith("humanizer-ru")
             page.evaluate("chrome.storage.local.set({editorial_smoke: 'test'})")
             assert page.evaluate("chrome.storage.local.get('editorial_smoke')")["editorial_smoke"] == "test"
+            scan(page, view, TWO_DASHES)
+            page.get_by_role("button", name="Оставить все").click()
+            expect(page.locator("#rule")).to_contain_text("оставлено 2")
+            assert page.evaluate("chrome.storage.local.get('last')")["last"] == {"text": TWO_DASHES, "after": ""}
+            page.reload()
+            expect(page.get_by_role("button", name="Показать места")).to_be_visible()
+            expect(page.locator("#undo")).to_be_disabled()
             scan(page, view, BEFORE)
             assert page.locator("#apply").evaluate("el => getComputedStyle(el).fontSize") == "14px"
             assert "Onest" in page.locator("#apply").evaluate("el => getComputedStyle(el).fontFamily")

@@ -23,8 +23,9 @@
   "use strict";
 
   const priority = {placeholder: 0, wrapper: 1, note: 2, ban: 3, mk: 4};
+  const listEmoji = "эмодзи вместо маркеров списка";
   const groupedRules = new Set([
-    "Длинное тире", "markdown-подзаголовок ##", "жирный подзаголовок **…**", "эмодзи вместо маркеров списка",
+    "Длинное тире", "markdown-подзаголовок ##", "жирный подзаголовок **…**", listEmoji,
   ]);
 
   function groupFindings(queue) {
@@ -196,8 +197,16 @@
           // Сканер может вернуть часть слова. Расширение подсветки не даёт
           // разрешения изменять это слово или символы рядом с ним.
           let a = start, b = end;
-          while (a > 0 && /[\p{L}\p{M}]/u.test(text[a - 1])) a--;
-          while (b < text.length && /[\p{L}\p{M}]/u.test(text[b])) b++;
+          if (kind === "mk" && groupedRules.has(hit.name)) {
+            // Сканер захватывает перенос и отступ как признак начала строки.
+            // В редакторе выделяем сам знак или заголовок.
+            while (a < b && /\s/u.test(text[a])) a++;
+          } else {
+            while (a > 0 && /[\p{L}\p{M}]/u.test(text[a - 1])) a--;
+          }
+          // К эмодзи относятся селектор варианта и диакритика, но не слово за ним.
+          const continuation = hit.name === listEmoji ? /\p{M}/u : /[\p{L}\p{M}]/u;
+          while (b < text.length && continuation.test(text[b])) b++;
           const item = {kind, a, b, name: hit.name, cat: kind === "ban" ? "" : hit.category};
           if (proposal) item.proposal = proposal;
           candidates.push(item);
