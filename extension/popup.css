@@ -148,6 +148,7 @@ ins {
   max-width: 60%; line-height: 1.2; background: var(--near); padding: 2px 5px 3px;
   border: 0; box-shadow: inset 0 -1px var(--marker); border-radius: 3px;
 }
+#field.wide { width: 14em; max-width: 100%; }
 #field:focus-visible { outline: 1px solid var(--marker); }
 
 /* Неподвижная панель решений */

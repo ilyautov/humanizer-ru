@@ -408,6 +408,79 @@ def new_proposals(page: Page, view: View, capture) -> None:
     expect(page.locator(view.source)).to_be_focused()
 
 
+def wrapper_proposals(page: Page, view: View, capture) -> None:
+    page.locator("#clear").click()
+    first, rest = SONNET.split("\n\n", 1)
+    body, last = rest.rstrip().rsplit("\n\n", 1)
+    scan(page, view, SONNET)
+    accept = page.get_by_role("button", name="Принять", exact=True)
+    for line, before, after, stage in [(first, SONNET, rest, "opening"), (last, rest, body, "closing")]:
+        page.locator("#marked mark").filter(has_text=line).click()
+        expect(page.locator("#marked del")).to_have_text(line)
+        expect(page.locator("#marked ins")).to_have_count(0)
+        expect(accept).to_be_visible()
+        assert copy(page, "#copy-text") == before
+        check_layout(page)
+        capture(stage)
+        page.locator("#keep").click()
+        assert copy(page, "#copy-text") == before
+        page.locator("#undo").click()
+        expect(page.locator("#marked del")).to_have_text(line)
+        accept.click()
+        assert copy(page, "#copy-text") == after
+        page.locator("#undo").click()
+        assert copy(page, "#copy-text") == before
+        page.locator("#redo").click()
+        assert copy(page, "#copy-text") == after
+    expect(page.locator("#marked mark.note")).to_have_text("Пара замечаний:")
+    page.locator("#original").click()
+    assert copy(page, "#copy-text") == SONNET
+    page.locator("#apply").click()
+
+    for file in ["qwen25_product_app", "gemma3_review_reply_pos"]:
+        text = (CORPUS / (file + ".txt")).read_text(encoding="utf-8")
+        line, body = text.split("\n\n", 1)
+        scan(page, view, text)
+        page.locator("#marked mark").filter(has_text=line.split()[0]).first.click()
+        expect(page.locator("#marked del")).to_have_text(line)
+        assert copy(page, "#copy-text") == text
+        check_layout(page)
+        capture(file)
+        accept.click()
+        assert copy(page, "#copy-text") == body
+    scan(page, view, "Заказ готов.\n\nХотите, я сделаю короткий вариант договора?")
+    expect(page.locator("#marked del")).to_have_count(0)
+    expect(page.locator("#apply")).to_have_text("Исправить вручную")
+
+
+def long_invoice_field(page: Page, view: View, capture) -> None:
+    invoice = (CORPUS / "sonnet_h_email_invoice.txt").read_text(encoding="utf-8")
+    name = "[приостановить оказание услуг / передать вопрос в юридический отдел / начислить пени согласно договору п. X]"
+    scan(page, view, invoice)
+    page.locator("#marked mark.field").filter(has_text="приостановить").click()
+    for stage in ["invoice", "typing"]:
+        assert page.locator("#desk").text_content().count(name) == 1
+        expect(page.locator("#rule")).to_contain_text(name)
+        expect(page.locator("#todo")).to_have_text("В шаблоне поле можно оставить.")
+        check_layout(page)
+        assert page.locator("#desk").evaluate("""desk => desk.scrollHeight <= desk.clientHeight &&
+            [...desk.querySelectorAll(".buttons button:not([hidden])")].every(button => {
+                const b = button.getBoundingClientRect();
+                return b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight;
+            })""")
+        capture(stage)
+        if stage == "invoice":
+            page.locator("#apply").click()
+            expect(page.locator("#field")).to_have_accessible_name(name)
+            page.locator("#field").fill("приостановить поставки")
+            assert page.locator("#field").evaluate("el => el.scrollWidth <= el.clientWidth")
+    assert copy(page, "#copy-text") == invoice
+    page.locator("#apply").click()
+    assert copy(page, "#copy-text") == invoice.replace(name, "приостановить поставки")
+    popup_menu(page)
+    page.locator("#edit-btn").click()
+
+
 def run_inline(browser: Browser, theme: str, screenshots: Path | None, width: int = 440) -> None:
     view = VIEWS[-1]
     with browser.new_context(viewport={"width": width, "height": 600},
@@ -433,6 +506,8 @@ def run_inline(browser: Browser, theme: str, screenshots: Path | None, width: in
 
             grouped_review(page, view, compact)
             new_proposals(page, view, compact)
+            wrapper_proposals(page, view, compact)
+            long_invoice_field(page, view, compact)
             page.set_viewport_size({"width": 440, "height": 600})
         page.locator("#clear").click()
         scan(page, view, LETTER)

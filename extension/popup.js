@@ -142,10 +142,10 @@
       html += fragment(pos, a);
       if (active && typing) {
         const label = isName(item) ? "Имя" : item.name;
-        html += `<input id="field" required autocomplete="off" aria-label="${esc(label)}" placeholder="${esc(label)}" size="10">`;
+        html += `<input id="field" required autocomplete="off" aria-label="${esc(label)}" placeholder="${esc(label)}" size="10" class="${label.length > 24 ? "wide" : ""}">`;
       } else {
         const preview = active && proposal;
-        const inked = (proposal && proposal.type !== "offer") || (isField(item) && b - a <= 10);
+        const inked = !!proposal?.after || (isField(item) && b - a <= 10);
         const cls = [isField(item) ? "field" : item.kind, active && "cur", preview && "proposal", inked && "inked"].filter(Boolean).join(" ");
         const words = inked ? ink(fragment(a, b), isField(item), preview) : fragment(a, b);
         const insertion = ["promo", "now", "plain"].includes(preview?.type) ? `<ins>${esc(proposal.after)}</ins>` : "";
@@ -179,8 +179,15 @@
     if (isField(item)) {
       const name = isName(item);
       const title = item.name === "[Имя]" ? "Укажите имя получателя" : `Заполните поле «${item.name}»`;
-      return ["field", "Перед отправкой", title, `Для шаблона можно оставить «${item.name}».`,
+      return ["field", "Перед отправкой", title, "В шаблоне поле можно оставить.",
         typing ? "Сохранить" : name ? "Вписать имя" : "Заполнить"];
+    }
+    if (item.proposal?.type === "opening") {
+      return ["strike", "Перед отправкой", "Убрать вступление?", "Текст начнётся со следующего абзаца.", "Принять"];
+    }
+    if (item.proposal?.type === "closing") {
+      const hint = item.proposal.before.includes("(") ? "Уберём и пояснение о лимите знаков." : "В нём предлагают сократить текст.";
+      return ["strike", "Перед отправкой", "Убрать последний вопрос?", hint, "Принять"];
     }
     const manual = "Исправить вручную";
     if (item.kind === "wrapper") return ["field", "Перед отправкой", "Служебная реплика", "Уберите её, если она относится к работе с черновиком.", manual];
