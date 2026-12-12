@@ -3,15 +3,18 @@
 // const s = humanizerEditor.create(text, genre)
 // Чтение: s.text, original (первый текст), genre, report (humanizerScan),
 // queue, index (-1 без находок), current (или null), kept (массив находок),
-// accepted (число принятых правок), canUndo, canRedo.
+// accepted (число принятых правок), canUndo, canRedo. groups содержит
+// по одному {items} на шаг. items ссылается на находки в queue.
 // В queue находки {kind, name, cat, a, b} в порядке разбора. Для вывода в
 // тексте отсортируйте копию по a, пропустив struct (у них reason, hint вместо
 // координат). Все диапазоны [a, b) в единицах UTF-16, как у String.slice.
 // У находки a,b для показа, у proposal точный диапазон операции:
-// {type: "promo" | "intro", a, b, before, after}. У intro операция захватывает
-// пробел и первую букву следующего слова, которое может иметь свою пометку.
+// {type: "promo" | "intro" | "now" | "plain" | "offer", a, b, before, after}.
+// У intro операция захватывает пробел и первую букву следующего слова,
+// которое может иметь свою пометку. У offer удаляются и пустые строки.
 //
 // select(index) выбирает находку. keep(current) оставляет её в тексте,
+// keepGroup(groups[groupIndex]) оставляет все повторы текущего правила,
 // revisit(keptItem) возвращает в очередь и выбирает. accept(current, value?)
 // принимает предложение или заполняет поле, возвращает {a,b} нового фрагмента
 // либо false. Остальные команды возвращают boolean. После любого решения,
@@ -20,7 +23,19 @@
   "use strict";
 
   const priority = {placeholder: 0, wrapper: 1, note: 2, ban: 3, mk: 4};
-  const intro = "Стоит отметить, что";
+  const groupedRules = new Set([
+    "Длинное тире", "markdown-подзаголовок ##", "жирный подзаголовок **…**", "эмодзи вместо маркеров списка",
+  ]);
+
+  function groupFindings(queue) {
+    const groups = new Map();
+    for (const item of queue) {
+      const id = groupedRules.has(item.name) ? item.kind + ":" + item.name : item;
+      if (!groups.has(id)) groups.set(id, []);
+      groups.get(id).push(item);
+    }
+    return Object.freeze(Array.from(groups.values(), items => Object.freeze({items: Object.freeze(items)})));
+  }
 
   // Короткие цитаты и Markdown уже скрыты сканером. В длинных цитатах,
   // других кавычках и незакрытом коде оставляем только ручную правку.
@@ -80,26 +95,78 @@
     return i < a && /[.!?]/.test(text[i - 1]) && !/[.!?]/.test(text[i - 2]);
   }
 
+  function replacement(text, type, a, b, after) {
+    return Object.freeze({type, a, b, before: text.slice(a, b), after});
+  }
+
+  const plainPhrases = new Map([
+    ["данного исследования", "этого"], ["данное решение", "это"], ["данное руководство", "это"],
+    ["данный подход", "этот"], ["данную технологию", "эту"],
+  ]);
+
+  function plainFor(text, a, b) {
+    if (a && !/\s/u.test(text[a - 1])) return;
+    const upper = text[a] === "Д";
+    if (upper && !sentenceStart(text, a)) return;
+    const noun = /^ [а-яё]+(?=$|\s|[.,!?:;](?:\s|$))/u.exec(text.slice(b));
+    if (!noun) return;
+    const phrase = text[a].toLowerCase() + text.slice(a + 1, b) + noun[0];
+    const after = plainPhrases.get(phrase);
+    if (!after) return;
+    const left = text.slice(0, a);
+    if (phrase === "данную технологию" && !/(?:^|\s)[Вв] $/u.test(left)) return;
+    // Причастие с зависимыми словами сохраняет смысл «кто-то дал».
+    if (/(?:^|\s)(?:ранее|заранее|вчера|мной|мною|нами|вами|ими|ему|ей|мне|нам|вам) $/iu.test(left)) return;
+    return replacement(text, "plain", a, b, upper ? after[0].toUpperCase() + after.slice(1) : after);
+  }
+
+  // Само слово «момент» встречается и в технических терминах. Берём
+  // только явное начало сообщения о текущем состоянии.
+  function nowFor(text, a, b) {
+    const prefix = /(?:На|В) $/u.exec(text.slice(0, a));
+    if (!prefix || !sentenceStart(text, prefix.index) || /(?:^|\n)\s*\d+\.\s+$/u.test(text.slice(0, prefix.index))) return;
+    const start = /^( момент) (?:я|мы|вы|ты|он|она|они|у|в|на|всё|все|заказ|доставка|заявка|посылка|письмо|товар|сервис|сайт|магазин|офис|проект|работа|команда|ответ|доступ|система) [а-яё]+(?=$|\s|[.,!?:;](?:\s|$))/u.exec(text.slice(b));
+    if (start) return replacement(text, "now", prefix.index, b + start[1].length, "Сейчас");
+  }
+
+  // Не удаляем произвольный хвост после «Хотите, чтобы я». Проверяем и
+  // вопрос о переработке текста, и необязательную фразу о выборе тона.
+  function offerFor(text, a) {
+    const question = /^Хотите, чтобы я (?:(?:сократил|переписал|доработал|адаптировал) (?:этот )?текст|сделал текст (?:короче|понятнее)|развернул эту идею дальше(?:, или изменил тон\/акцент)?)\?/u.exec(text.slice(a));
+    if (!question) return;
+    const tail = text.slice(a + question[0].length).trimEnd();
+    if (tail && !/^ Могу сделать более (?:техническим|саркастичным|практичным)(?:(?:, | или )более (?:техническим|саркастичным|практичным)){0,2}\.$/u.test(tail)) return;
+    const body = text.slice(0, a).trimEnd();
+    if (!/[^.!?][.!?]$/u.test(body) || !/^[ \t]*\r?\n(?:[ \t]*\r?\n)+$/u.test(text.slice(body.length, a))) return;
+    return replacement(text, "offer", body.length, text.length, "");
+  }
+
   function proposalFor(text, kind, a, b) {
     const source = text.slice(a, b);
-    const replacement = (type, end, after) => Object.freeze({
-      type, a, b: end, before: text.slice(a, end), after,
-    });
-    if (kind === "ban" && source === "Стоит отметить" && sentenceStart(text, a)) {
-      const match = /^Стоит отметить, что ([а-яё]+)(?=$|\s|[.,!?:;](?:\s|$))/u.exec(text.slice(a));
-      if (match && (match[1].length > 1 || /^ [а-яё]/u.test(text.slice(a + match[0].length)))) {
-        return replacement("intro", a + intro.length + 2, match[1][0].toUpperCase());
+    if (kind === "mk" && source === "Хотите, чтобы я") return offerFor(text, a);
+    if (kind === "ban" && /^[Дд]анн/u.test(source)) {
+      if (source === "данный" && text.startsWith(" момент ", b)) return nowFor(text, a, b);
+      return plainFor(text, a, b);
+    }
+    if (kind === "ban" && /^(?:Стоит|Важно) отметить$/u.test(source) && sentenceStart(text, a)) {
+      const match = /^, что ([а-яё]+)(?=$|\s|[.,!?:;](?:\s|$))/u.exec(text.slice(b));
+      if (match && (match[1].length > 1 || /^ [а-яё]/u.test(text.slice(b + match[0].length)))) {
+        return replacement(text, "intro", a, b + ", что ".length + 1, match[1][0].toUpperCase());
       }
     }
     if (kind === "mk" && /^[Вв] рамках$/.test(source) && /^ акции(?=$|\s|[.,!?:;](?:\s|$))/u.test(text.slice(b))) {
       if (sentenceStart(text, a)) {
-        if (source[0] === "В") return replacement("promo", b, "По");
+        if (source[0] === "В") return replacement(text, "promo", a, b, "По");
       } else if (source[0] === "в" && /[ \t]/.test(text[a - 1]) &&
                  /[а-яёА-ЯЁ0-9,\]]/u.test(text.slice(0, a).trimEnd().at(-1))) {
-        return replacement("promo", b, "по");
+        return replacement(text, "promo", a, b, "по");
       }
     }
   }
+
+  // Подсветка может стать короче или длиннее после правки предшествующего
+  // текста. Для переноса решений сравниваем исходные границы находок.
+  const extensions = new WeakMap();
 
   function collect(text, report) {
     const candidates = report.readiness.map(({kind, start, end, text: name}) =>
@@ -115,10 +182,7 @@
           while (a > 0 && /[\p{L}\p{M}]/u.test(text[a - 1])) a--;
           while (b < text.length && /[\p{L}\p{M}]/u.test(text[b])) b++;
           const item = {kind, a, b, name: hit.name, cat: kind === "ban" ? "" : hit.category};
-          if (proposal) {
-            item.proposal = proposal;
-            if (proposal.type === "intro") item.b = start + intro.length;
-          }
+          if (proposal) item.proposal = proposal;
           candidates.push(item);
         }
       }
@@ -132,6 +196,23 @@
       occupied.fill(1, a, b);
       return true;
     });
+    // Длинная подсветка не должна скрыть другое замечание. У вводной
+    // меняем регистр первой буквы, оставляя соседнее слово доступным.
+    for (const item of queue) {
+      const op = item.proposal;
+      if (!op) continue;
+      const end = op.type === "intro" ? op.b - 2 : op.b;
+      if (protectedText.subarray(op.a, op.b).includes(1) ||
+          occupied.subarray(op.a, item.a).includes(1) || occupied.subarray(item.b, end).includes(1)) {
+        delete item.proposal;
+        continue;
+      }
+      const a = op.type === "offer" ? item.a : op.a;
+      const b = op.type === "offer" ? text.trimEnd().length : end;
+      if (item.a !== a || item.b !== b) extensions.set(op, [item.a - a, b - item.b]);
+      item.a = a;
+      item.b = b;
+    }
     for (const {reason} of report.penalties) {
       const hint = globalThis.humanizerHints.structHint(reason) ||
         (/^рваная медитативность/.test(reason) && "Соедините соседние короткие фразы, если они выражают одну мысль.");
@@ -152,13 +233,18 @@
     return null;
   }
 
-  const key = f => JSON.stringify([f.kind, f.a, f.b, f.cat, f.name]);
+  function key(f) {
+    const extra = extensions.get(f.proposal);
+    const a = extra ? f.a + extra[0] : f.a;
+    const b = extra ? f.b - extra[1] : f.b;
+    return JSON.stringify([f.kind, a, b, f.cat, f.name]);
+  }
 
   function create(original = "", genre = "") {
     // В историю попадают текст, выбор и решения. Отчёт и очередь нужны
     // только для текущего шага, при возврате к другому тексту сканируем его.
     const past = [], future = [];
-    let state, report, findings, queue, kept;
+    let state, report, findings, queue, groups, kept;
     function restore(next) {
       if (!state || state.text !== next.text || state.genre !== next.genre) {
         report = globalThis.humanizerScan(next.text, next.genre);
@@ -174,6 +260,7 @@
       // на те же решения, чтобы не копировать их при каждом «Оставить».
       const revision = items => Object.freeze(items.map(f => Object.freeze({...f})));
       queue = revision(active);
+      groups = groupFindings(queue);
       kept = revision(decisions);
       state = {...next, kept: decisions, index: Math.min(next.index, queue.length - 1)};
     }
@@ -197,6 +284,8 @@
       get genre() { return state.genre; },
       get report() { return report; },
       get queue() { return queue; },
+      get groups() { return groups; },
+      get groupIndex() { return groups.findIndex(g => g.items.includes(session.current)); },
       get index() { return state.index; },
       get current() { return queue[state.index] ?? null; },
       get accepted() { return state.accepted; },
@@ -224,6 +313,16 @@
       keep(item) {
         if (!item || item !== session.current) return false;
         return change({kept: [...state.kept, item]});
+      },
+      keepGroup(group) {
+        const i = session.groupIndex;
+        if (!group || group !== groups[i] || group.items.length < 2) return false;
+        // Места одной группы могут чередоваться с другими. Новую позицию
+        // считаем в очереди без них, начиная со следующей группы.
+        const next = groups[i + 1] || groups[i - 1];
+        const removed = new Set(group.items);
+        const index = next ? queue.filter(f => !removed.has(f)).indexOf(next.items[0]) : -1;
+        return change({kept: [...state.kept, ...group.items], index});
       },
       revisit(item) {
         if (!kept.includes(item)) return false;
