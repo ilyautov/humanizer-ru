@@ -9,9 +9,10 @@
 // тексте отсортируйте копию по a, пропустив struct (у них reason, hint вместо
 // координат). Все диапазоны [a, b) в единицах UTF-16, как у String.slice.
 // У находки a,b для показа, у proposal точный диапазон операции:
-// {type: "promo" | "intro" | "now" | "plain" | "offer", a, b, before, after}.
+// {type: "promo" | "intro" | "now" | "plain" | "offer" | "opening" | "closing",
+//  a, b, before, after}.
 // У intro операция захватывает пробел и первую букву следующего слова,
-// которое может иметь свою пометку. У offer удаляются и пустые строки.
+// которое может иметь свою пометку. У служебных реплик удаляются и пустые строки.
 //
 // select(index) выбирает находку. keep(current) оставляет её в тексте,
 // keepGroup(groups[groupIndex]) оставляет все повторы текущего правила,
@@ -168,6 +169,36 @@
     return replacement(text, "offer", body.length, text.length, "");
   }
 
+  // Проверяем весь первый абзац. Одного маркера «Конечно!» или начала
+  // «Вот вариант» недостаточно: дальше могут быть факты и инструкции.
+  const drafts = [
+    /^(?:текста|письма|поста)$/u,
+    /^ответа(?: на (?:положительный |отрицательный )?отзыв(?: гостя| клиента| пользователя)?(?: в (?:Google Play|App Store))?)?$/u,
+    /^описания (?:приложения|товара|продукта|услуги)(?: для (?:уч[её]та|контроля|планирования) (?:личных )?(?:финансов|расходов|бюджета))?$/u,
+  ];
+
+  function openingFor(text) {
+    const head = /^(?:Конечно! )?(?:Вот|Ниже) (?:вариант|пример|варианты|несколько вариантов) ([^:\r\n]{1,180}):[ \t]*\r?\n(?:[ \t]*\r?\n)+/u.exec(text);
+    if (!head || !text.slice(head[0].length).trim()) return;
+    const subject = head[1]
+      .replace(/ \(можно (?:скопировать|использовать)(?: как есть)?(?: или (?:подправить|адаптировать) под (?:тон|стиль) бренда)?\)$/u, "")
+      .replace(/, в зависимости от тона(?: и конкретики отзыва)?$/u, "")
+      .replace(/, которое можно использовать для страницы в (?:App Store|Google Play)$/u, "");
+    if (drafts.some(pattern => pattern.test(subject))) return replacement(text, "opening", 0, head[0].length, "");
+  }
+
+  // Только отдельный вопрос о сокращении. В скобках допускается
+  // пояснение о лимите символов, оно тоже должно попасть в предпросмотр.
+  function closingFor(text, a, b) {
+    const line = text.slice(a, b).trimEnd();
+    const question = /^Хотите,? (?:я )?(?:сделаю|подготовлю|напишу|предложу) (?:(?:более )?(?:короткий вариант|короткую версию|краткий вариант|краткую версию)|(?:текст|ответ|вариант|версию) (?:по)?короче)(.*)\?$/u.exec(line);
+    if (!question || text.slice(b).trim()) return;
+    if (question[1] && !/^ \((?:до|для лимита(?: символов| знаков)?(?: на (?:некоторых )?аккаунтах разработчика он)?(?: около| в)?) [1-9]\d{1,4} (?:знаков|символов)\)$/u.test(question[1])) return;
+    const body = text.slice(0, a).trimEnd();
+    if (!/[^.!?][.!?]$/u.test(body) || !/^[ \t]*\r?\n(?:[ \t]*\r?\n)+$/u.test(text.slice(body.length, a))) return;
+    return replacement(text, "closing", body.length, text.length, "");
+  }
+
   function proposalFor(text, kind, a, b) {
     const source = text.slice(a, b);
     if (kind === "mk" && source === "Хотите, чтобы я") return offerFor(text, a);
@@ -198,7 +229,7 @@
   // Границы подсветки не влияют на диапазон самой операции.
   function markBounds(text, name, a, b) {
     if (name === dash) return [a, b];
-    if (groupedRules.has(name)) {
+    if (groupedRules.has(name) || name === "«Вот вариант:» / «Вариант 1»") {
       // Сканер захватывает перенос и отступ как признак начала строки.
       while (a < b && /\s/u.test(text[a])) a++;
       if (name === listEmoji || (name === heading && /\p{Extended_Pictographic}$/u.test(text.slice(a, b)))) {
@@ -240,16 +271,24 @@
     // Длинная подсветка не должна скрыть другое замечание. У вводной
     // меняем регистр первой буквы, оставляя соседнее слово доступным.
     for (const item of queue) {
-      const op = item.proposal;
+      // Анонс может попасть и в readiness, и в маркеры. Работаем
+      // с единственной находкой, оставшейся после проверки пересечений.
+      let op = item.proposal;
+      if (item.a === 0 && (item.kind === "wrapper" || item.kind === "mk")) op ??= openingFor(text);
+      else if (item.kind === "wrapper") op = closingFor(text, item.a, item.b);
       if (!op) continue;
       const end = op.type === "intro" ? op.b - 2 : op.b;
-      if (protectedText.subarray(op.a, op.b).includes(1) ||
+      // Перенос перед пустой строкой может входить в маску последней
+      // реплики или пункта списка. Сам вопрос проверяем полностью.
+      const start = op.type === "closing" ? item.a : op.a;
+      if (protectedText.subarray(start, op.b).includes(1) ||
           occupied.subarray(op.a, item.a).includes(1) || occupied.subarray(item.b, end).includes(1)) {
         delete item.proposal;
         continue;
       }
-      const a = op.type === "offer" ? item.a : op.a;
-      const b = op.type === "offer" ? text.trimEnd().length : end;
+      item.proposal = op;
+      const a = op.type === "offer" ? item.a : start;
+      const b = op.after === "" ? op.a + op.before.trimEnd().length : end;
       if (item.a !== a || item.b !== b) extensions.set(op, [item.a - a, b - item.b]);
       item.a = a;
       item.b = b;

@@ -597,6 +597,123 @@ test('Для вводной и временного оборота нужны п
   }
 });
 
+test('Ответ в Google Play. Обе реплики можно убрать по отдельности, замечания и адрес остаются', () => {
+  const text = fixture('modern/sonnet_h_reply_app.txt');
+  const head = text.slice(0, text.indexOf('\n\n'));
+  const question = text.trimEnd().split('\n\n').at(-1);
+  const body = text.slice(head.length + 2, text.lastIndexOf('\n\n' + question));
+  for (const first of [head, question]) {
+    const s = create(text);
+    assert.equal(s.report.score, 91);
+    const wrappers = () => s.queue.filter(f => f.kind === 'wrapper');
+    assert.deepEqual(wrappers().map(f => fragment(s, f)), [head, question]);
+    assert.deepEqual(wrappers().map(f => f.proposal?.type), ['opening', 'closing']);
+    assert.ok(s.select(s.queue.findIndex(f => f.name === first)));
+    const item = s.current;
+    assert.equal(item.proposal.before, fragment(s, item.proposal));
+    assert.equal(item.proposal.before.trim(), first);
+    assert.equal(s.text, text);
+    assert.ok(s.keep(item));
+    assert.equal(s.text, text);
+    assert.equal(wrappers().length, 1);
+    assert.ok(s.undo());
+    assert.equal(s.accept(item), false);
+    assert.ok(s.accept(s.current));
+    const middle = first === head ? text.slice(head.length + 2) : head + '\n\n' + body;
+    assert.equal(s.text, middle);
+    assert.ok(s.accept(choose(s, 'wrapper')));
+    assert.equal(s.text, body);
+    assert.equal(s.original, text);
+    assert.equal(s.report.score, humanizerScan(body).score);
+    assert.deepEqual(s.queue.filter(f => f.kind === 'note' || f.kind === 'placeholder').map(f => fragment(s, f)),
+      ['[support@ваш-домен.com]', 'Пара замечаний:']);
+    assert.ok(s.undo());
+    assert.equal(s.text, middle);
+    assert.ok(s.redo());
+    assert.equal(s.text, body);
+  }
+});
+
+for (const [file, score] of [['qwen25_product_app', 54], ['gemma3_review_reply_pos', 79]]) {
+  test(file + '. Подсвечено всё вступление и только оно, после принятия сохраняется разметка', () => {
+    const text = fixture('modern/' + file + '.txt');
+    const s = create(text);
+    const b = text.indexOf('\n\n') + 2;
+    assert.equal(s.report.score, score);
+    assert.ok(s.select(s.queue.findIndex(f => f.a === 0 && f.kind === 'mk')));
+    assert.equal(fragment(s, s.current), text.slice(0, b - 2));
+    assert.deepEqual(s.current.proposal, {type: 'opening', a: 0, b, before: text.slice(0, b), after: ''});
+    assert.deepEqual(s.accept(s.current), {a: 0, b: 0});
+    assert.equal(s.text, text.slice(b));
+    assert.equal(s.original, text);
+    assert.ok(s.undo());
+    assert.equal(s.text, text);
+    assert.ok(s.redo());
+    assert.equal(s.text, text.slice(b));
+  });
+}
+
+test('Границы абзацев с CRLF. Другие решения и предложения в тексте не пропадают', () => {
+  for (const [head, question] of [
+    ['Вот пример письма:', 'Хотите, я подготовлю короткую версию?'],
+    ['Конечно! Вот вариант описания товара:', 'Хотите, сделаю вариант покороче?'],
+    ['Вот несколько вариантов ответа на отзыв клиента:', 'Хотите, я напишу более короткий вариант (до 250 знаков)?'],
+  ]) {
+    const prefix = head + '  \r\n \r\n\r\n';
+    const body = '  **Добрый день, [Имя]!**  \r\n\r\n📮 Заказ готов.\r\n\r\nНа данный момент доставка доступна.';
+    const tail = '\r\n  \r\n' + question + '  \r\n';
+    const s = create(prefix + body + tail);
+    assert.ok(s.keep(choose(s, 'placeholder')));
+    assert.ok(s.select(s.queue.findIndex(f => f.a === 0)));
+    assert.equal(fragment(s, s.current), head);
+    assert.equal(s.current.proposal?.before, prefix);
+    assert.ok(s.accept(s.current));
+    const last = choose(s, 'wrapper');
+    assert.equal(fragment(s, last), question);
+    assert.equal(last.proposal?.before, tail);
+    assert.ok(s.accept(last));
+    assert.equal(s.text, body);
+    assert.equal(fragment(s, s.kept[0]), '[Имя]');
+    assert.ok(s.accept(choose(s, 'ban')));
+    assert.equal(s.text, body.replace('На данный момент', 'Сейчас'));
+  }
+});
+
+test('Варианты ответа сами имеют маркеры. Оставленный вариант сохраняется при удалении анонса', () => {
+  const body = '**Вариант 1:**\nДобрый день!\n\n**Вариант 2:**\nЗдравствуйте!';
+  const s = create('Вот несколько вариантов ответа:\n\n' + body);
+  assert.ok(s.select(1));
+  assert.ok(s.keep(s.current));
+  assert.ok(s.select(0));
+  assert.ok(s.accept(s.current));
+  assert.equal(s.text, body);
+  assert.equal(s.kept[0].a, 0);
+  assert.equal(s.current.a, body.indexOf('**Вариант 2'));
+});
+
+test('Служебные реплики. Неоднозначные случаи, сведения, речь, код, списки и поля оставляем автору', () => {
+  const head = 'Вот вариант ответа:';
+  const question = 'Хотите, сделаю короткий вариант?';
+  const body = 'Заказ готов.';
+  for (const text of [
+    head, head + '\n\n  ', question, head + '\n' + body, body + '\n' + question,
+    'Примечание для редактора:\n' + head + '\n\n' + body,
+    'Автор спросил:\n\n' + question, body + '\n\n' + question + '\n\nПодпись',
+    ...['Конечно!', 'Конечно! Мы поможем:', 'Вот вариант ответа для [Имя]:', 'Вот вариант письма с оплатой до 1 мая:',
+      'Вот вариант ответа, проверьте адрес:', 'Вот несколько вариантов решения задачи:', 'Вот вариант ответа на вопрос экзамена:',
+      '- ' + head, '    ' + head, '«' + head + '»', '`' + head + '`', '~~~\n' + head + '\n~~~',
+    ].map(line => line + '\n\n' + body),
+    ...['Хотите, сделаю вариант?', 'Хотите, я предложу вариант оплаты?', 'Хотите, сделаю короткий вариант договора?',
+      'Хотите, я подготовлю короткую версию к 18 мая?', 'Хотите, сделаю короткий вариант (бюджет 350 рублей)?',
+      'Хотите, я подготовлю короткую версию для [Имя]?', 'Хотите, я сделаю короткий вариант (срок в 350 дней)?',
+      '— ' + question, '1. ' + question, '    ' + question, '«' + question + '»', '~~~\n' + question, '<q>\n\n' + question,
+    ].map(line => body + '\n\n' + line),
+    ...['sonnet_h_email_invoice', 'sonnet_tg_coffee', 'sonnet_uni_intro'].map(id => fixture('modern/' + id + '.txt')),
+  ]) {
+    assert.ok(!create(text).queue.some(f => ['opening', 'closing'].includes(f.proposal?.type)), text);
+  }
+});
+
 const shortOffer = 'Хотите, чтобы я сократил текст?';
 
 test('Удаление последней приписки захватывает разделитель и конечные пробелы, отмена сохраняет выбор', () => {
