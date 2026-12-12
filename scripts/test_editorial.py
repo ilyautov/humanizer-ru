@@ -1,5 +1,6 @@
 """Cross-runtime regression checks for review and pre-send findings."""
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -162,6 +163,25 @@ class EditorialTests(unittest.TestCase):
                 self.assertEqual(run.returncode,code,run.stderr)
                 self.assertTrue(json.loads(run.stdout)["facts"]["ok"])
 
+    def test_invoice_fields(self):
+        invoice = (ROOT / "eval/corpus/modern/sonnet_h_email_invoice.txt").read_text(encoding="utf-8")
+        self.assertEqual(scan_report(invoice).score.score, 75)
+        texts = [invoice, "📮 " + invoice.replace("\n", "\r\n")]
+        for text, js in zip(texts, browser("humanizerScan(item).readiness", texts), strict=True):
+            with self.subTest(crlf="\r\n" in text):
+                fields = list(re.finditer(r"\[[^\[\]\r\n]+\]", text))
+                self.assertEqual(len(fields), 19)
+                py = scan_report(text).readiness
+                for runtime, report in [("py", py), ("js", js)]:
+                    with self.subTest(runtime=runtime):
+                        # JS считает кодовые единицы UTF-16, Python считает символы.
+                        def offset(pos):
+                            return pos if runtime == "py" else len(text[:pos].encode("utf-16-le")) // 2
+                        self.assertEqual(report, [
+                            {"kind": "placeholder", "text": m[0], "start": offset(m.start()), "end": offset(m.end())}
+                            for m in fields
+                        ])
+
     def test_readiness(self):
         path = ROOT / "eval/corpus/modern"
         cases = [
@@ -169,6 +189,25 @@ class EditorialTests(unittest.TestCase):
             ((path / "sonnet_h_reply_app.txt").read_text(encoding="utf-8"),
              ["wrapper", "placeholder", "note", "wrapper"]),
             ("Добрый день, [Имя] [Фамилия]!", ["placeholder", "placeholder"]),
+            ("[Новая дата] [Контактная информация] [часы работы] [время] [контакт] [Email] [Площадь]",
+             ["placeholder"] * 7),
+            ("За [N] календарных дней или за [X дней / до указанной даты]. "
+             "В [поставках / услугах] придётся [ограничить доступ / приостановить поставки].",
+             ["placeholder"] * 4),
+            ("[7 мая], [6 ноября], [1], [N], a[N] дней, x = [N] + 2, [N] процентов.", []),
+            ("Задача. Срок = [N] дней + 2 дня. Ответ 3 × [N] дней.", []),
+            ("- [N] дней на доставку\n* [N] дней на возврат", ["placeholder"] * 2),
+            ("Погасите долг за [N]\u00a0рабочих\u00a0дней.", ["placeholder"]),
+            ("[слева/справа] [время летит] [первый / второй] [сумма квадратов] [Номер один]", []),
+            ("[приостановить  / передать  ] [услуги/почитать]", []),
+            ("[Сумма](url) [Email][id] [описание][контакт] [Срок][]\n\n[контакт]: https://example.org", []),
+            (" [Имя]: /name\n  [СУММА]: #sum\n   [Email]: contacts.html", []),
+            ("Здравствуйте, [Имя]: мы получили ваше письмо. Стоимость [СУММА]: оплатите до пятницы.",
+             ["placeholder"] * 2),
+            ("«[Номер]» [N] дневников\n\n> [Сумма]\n[Email]\n\n~~~\n[Контакты]\n~~~", []),
+            ((path / "gemma3_product_headphones.txt").read_text(encoding="utf-8"), ["placeholder"] * 6),
+            ("[Укажите тип товара] [Добавьте условия доставки]", ["placeholder"] * 2),
+            ("[Укажите адрес](url) [Добавьте описание][id]", []),
             ("[Имя][id] и [Имя](url)", []),
             ("🍎 Заполните [Имя] и [Дата].", ["placeholder", "placeholder"]),
             ("[Имя](https://example.org) и «[Дата]». Если нужно, я помогу.", []),

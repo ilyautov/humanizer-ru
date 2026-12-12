@@ -341,6 +341,39 @@ for (const [label, punctuation] of [
 const corpus = new URL('../eval/corpus/', import.meta.url);
 const fixture = path => readFileSync(new URL(path, corpus), 'utf8');
 
+test('Счёт. Все 19 полей заполняются по очереди, включая повторные номера и сроки', () => {
+  const invoice = fixture('modern/sonnet_h_email_invoice.txt');
+  assert.equal(humanizerScan(invoice).score, 75);
+  const text = '📮 ' + invoice.replace(/\r?\n/g, '\r\n');
+  const s = create(text);
+  const fields = [...text.matchAll(/\[[^\[\]\r\n]+\]/g)];
+  assert.equal(fields.length, 19);
+  assert.deepEqual(s.queue.filter(f => f.kind === 'placeholder').map(f => [f.a, f.b, f.name]),
+    fields.map(m => [m.index, m.index + m[0].length, m[0]]));
+  const values = ['123', '5', 'Ольга', '123', '7 мая', '500', 'руб.', '10 мая', '5', 'трёх дней',
+    'поставках', 'Банк', '20 мая', 'приостановить поставки', 'суток', 'Иван', 'Менеджер', 'Фирма', 'Почта'];
+  for (const [i, field] of fields.entries()) {
+    assert.equal(fragment(s, s.current), field[0]);
+    assert.equal(fragment(s, s.accept(s.current, values[i])), values[i]);
+  }
+  const filled = text.replace(/\[[^\[\]\r\n]+\]/g, () => values.shift());
+  assert.equal(s.text, filled);
+  assert.ok(!s.queue.some(f => f.kind === 'placeholder'));
+  assert.ok(!s.report.readiness.some(f => f.kind === 'placeholder'));
+  assert.ok(s.undo());
+  assert.equal(fragment(s, s.current), '[Контакты]');
+  assert.ok(s.redo());
+  assert.equal(s.text, filled);
+  assert.equal(s.original, text);
+});
+
+test('Ссылки, цитаты, код, даты и переменные не попадают в очередь полей', () => {
+  const text = '[Номер][id] [Телефон](url) [телефонная книга][Контакт] [1] [7 мая] [6 ноября] ' +
+    '«[Email]» `[время]` A[N] дней, [N] + 1, [N], [вариант / пример].\n\n> [срок]\n\n[срок]';
+  const s = create(text);
+  assert.deepEqual(s.queue.filter(f => f.kind === 'placeholder').map(f => f.a), [text.lastIndexOf('[срок]')]);
+});
+
 test('Ипотека. Все места в семи группах остаются доступны в очереди', () => {
   const s = create(fixture('modern/haiku_explain_mortgage.txt'));
   assert.equal(s.queue.length, 28);
@@ -486,8 +519,8 @@ test('В 48 текстах пропуск каждой группы по оче�
       }
     }
   }
-  assert.deepEqual(totals, {files: 48, hits: 470, steps: 316});
-  assert.deepEqual(modern, {files: 30, hits: 297, steps: 170});
+  assert.deepEqual(totals, {files: 48, hits: 493, steps: 339});
+  assert.deepEqual(modern, {files: 30, hits: 320, steps: 193});
 });
 
 test('«Важно отметить, что» сохраняет соседнюю пометку при смене регистра', () => {
