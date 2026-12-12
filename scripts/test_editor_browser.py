@@ -178,6 +178,44 @@ def field_draft(page: Page, view: View) -> None:
     expect(page.locator("#why-toggle")).to_be_enabled()
 
 
+def overlapping_report(page: Page, view: View) -> None:
+    scan(page, view, "Вот вариант ответа на отзыв:\nСпасибо за комментарий.")
+    expect(page.locator("#marked mark")).to_have_count(1)
+    popup_menu(page)
+    report = copy(page, view.copy)
+    assert "шаблонных оборотов не найдено" not in report, report
+    assert "маркеров 1" in report and "маркер / Обвязка чата: «Вот вариант:» / «Вариант 1»" in report, report
+    scan(page, view, "Стоит отметить, что заказ готов. Стоит отметить, что он оплачен.")
+    expect(page.locator("#marked mark")).to_have_count(2)
+    popup_menu(page)
+    report = copy(page, view.copy)
+    assert "запретов 2, маркеров 2" in report, report
+    assert "жёсткий запрет / Стоит отметить, что ×2" in report, report
+    assert "маркер / Кальки: стоит отметить ×2" in report, report
+
+
+def intro_preview(page: Page, view: View) -> None:
+    for phrase in ("заказ готов.", "в рамках акции доставка бесплатна."):
+        original = "Стоит отметить, что " + phrase
+        scan(page, view, original)
+        expected = phrase[0].upper() + phrase[1:]
+        preview = page.locator("#marked").evaluate("""el => {
+            const shown = el.cloneNode(true);
+            shown.querySelector("del").remove();
+            return shown.textContent;
+        }""")
+        assert preview == expected, repr(preview)
+        assert copy(page, "#copy-text") == original
+        if phrase.startswith("в рамках"):
+            neighbor = page.locator("#marked mark").last
+            expect(neighbor).to_have_text("В рамках")
+            neighbor.click()
+            expect(page.locator("#marked ins")).to_have_text("по")
+            page.locator("#prev").click()
+        page.locator("#apply").click()
+        assert copy(page, "#copy-text") == preview
+
+
 def run_inline(browser: Browser, theme: str, screenshots: Path | None, width: int = 440) -> None:
     view = VIEWS[-1]
     with browser.new_context(viewport={"width": width, "height": 600},
@@ -292,6 +330,8 @@ def run_inline(browser: Browser, theme: str, screenshots: Path | None, width: in
         check_layout(page)
         capture("example")
         if width == 440:
+            overlapping_report(page, view)
+            intro_preview(page, view)
             middle_selection(page, view)
             language_after_accept(page, view)
             field_draft(page, view)

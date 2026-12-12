@@ -115,7 +115,12 @@
     return `<span class="ink">${words}<svg class="inkstroke" viewBox="0 0 100 ${cut ? 10 : 7}" preserveAspectRatio="none" aria-hidden="true"><path vector-effect="non-scaling-stroke" d="${path}"/></svg></span>`;
   }
   function renderMarked(change) {
-    const text = visibleText();
+    const source = visibleText();
+    const operation = !original && session.current?.proposal;
+    const intro = operation?.type === "intro" ? operation : null;
+    // Для вводной меняется регистр одной буквы. Оставляем её в составе
+    // слова (возможно, соседней пометки), чтобы не менять разметку и позиции.
+    const text = intro ? source.slice(0, intro.b - 1) + intro.after + source.slice(intro.b) : source;
     const marks = original ? [] : session.queue.map((item, i) => ({item, i}))
       .filter(({item}) => item.kind !== "struct").sort((x, y) => x.item.a - y.item.a);
     // Подсветка принятой буквы может пересекаться с соседним замечанием.
@@ -128,6 +133,7 @@
     for (const {item, i} of marks) {
       const {a, b, proposal} = item;
       const active = item === session.current;
+      const end = active && intro ? intro.b - 1 : b; // пробел после вводной входит в del
       html += fragment(pos, a);
       if (active && typing) {
         const label = isName(item) ? "Имя" : item.name;
@@ -140,9 +146,9 @@
         const insertion = preview?.type === "promo" ? `<ins>${esc(proposal.after)}</ins>` : "";
         const label = `Показать замечание к фразе «${text.slice(a, b)}»`;
         html += `<mark role="button" tabindex="0" data-i="${i}" class="${cls}" aria-label="${esc(label)}" aria-pressed="${active}">` +
-          (preview ? `<del>${words}</del>${insertion}` : words) + "</mark>";
+          (preview ? `<del>${words}${fragment(b, end)}</del>${insertion}` : words) + "</mark>";
       }
-      pos = b;
+      pos = end;
     }
     // Короткая подпись отдельной строкой после письма.
     const signature = text.lastIndexOf("\n\n") + 2;
@@ -306,8 +312,8 @@
     }
   });
 
-  function verdictOf(band, spans) {
-    if (band === "good") return spans.length ? "Мало шаблонных оборотов" : "Шаблонных оборотов не найдено";
+  function verdictOf(band, hasFindings) {
+    if (band === "good") return hasFindings ? "Мало шаблонных оборотов" : "Шаблонных оборотов не найдено";
     if (band === "warn") return "Нужна точечная правка";
     return "Много шаблонных оборотов";
   }
@@ -336,8 +342,9 @@
 
   function reportText() {
     const r = original ? globalThis.humanizerScan(session.original, session.genre) : session.report;
-    const spans = [...session.queue, ...session.kept].filter(f => f.kind === "ban" || f.kind === "mk");
-    const verdict = verdictOf(bandOf(r), spans);
+    // В очереди пересечения скрыты. В отчёте перечисляем все сработавшие
+    // правила, включая маркеры, попавшие в блок «Перед отправкой».
+    const verdict = verdictOf(bandOf(r), r.effective_bans.length || r.muted_markers.length);
     const readiness = H.renderReadiness($("popup-readiness"), r, textEl, () => {
       edit();
       revealSelection(textEl);
@@ -356,7 +363,12 @@
     const bans = r.effective_bans.reduce((n, h) => n + h.count, 0);
     const marks = r.muted_markers.reduce((n, h) => n + h.count, 0);
     const found = new Map();
-    for (const s of spans) { const k = `${kindLabel(s.kind)} / ${spanTitle(s)}`; found.set(k, (found.get(k) || 0) + 1); }
+    for (const [kind, hits] of [["ban", r.effective_bans], ["mk", r.muted_markers]]) {
+      for (const {name, category: cat, count} of hits) {
+        const label = `${kindLabel(kind)} / ${spanTitle({kind, name, cat})}`;
+        found.set(label, (found.get(label) || 0) + count);
+      }
+    }
     return [
       `humanizer-ru: балл стиля ${r.score}/100, ${verdict.toLowerCase()}`,
       `жанр: ${genreLabel()} / ${num(r.words, "слово", "слова", "слов")} / запретов ${bans}, маркеров ${marks}`,

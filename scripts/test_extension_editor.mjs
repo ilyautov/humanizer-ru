@@ -314,3 +314,25 @@ for (const [label, quote] of [
     assert.deepEqual(s.queue.filter(f => f.proposal).map(f => f.proposal.type), ['intro', 'promo']);
   });
 }
+
+for (const [label, punctuation] of [
+  ['Реплика в той же строке', ': \u2014 '],
+  ['Неразрывный и узкий пробелы', ':\u00a0\u2013\u202f'],
+  ['Несколько пробелов и перенос реплики', ':  -\tЗаказ готов.\n'],
+  ['Тире после переноса строки', ':\r\n  \u2014 '],
+]) {
+  test(label + '. Обычный текст по обе стороны реплики можно править', () => {
+    const sentence = 'Стоит отметить, что в рамках акции доставка бесплатна.';
+    const before = sentence + ' Сотрудник ответил';
+    const quote = punctuation + 'Заказ готов. ' + sentence;
+    const s = create(before + quote + '\n\n' + sentence);
+    const inside = s.queue.filter(f => f.a >= before.length && f.a < before.length + quote.length);
+    assert.ok(inside.some(f => f.name === 'в рамках'));
+    assert.ok(inside.some(f => f.name === 'Стоит отметить, что'));
+    assert.deepEqual(inside.filter(f => f.proposal), []);
+    for (const outside of [f => f.a < before.length, f => f.a >= before.length + quote.length]) {
+      const available = s.queue.filter(f => outside(f) && f.proposal);
+      assert.deepEqual(available.map(f => f.proposal.type), ['intro', 'promo']);
+    }
+  });
+}

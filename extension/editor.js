@@ -45,9 +45,12 @@
     let dialogue = false;
     for (const m of prose.matchAll(/[^\r\n]*(?:\r\n?|\n|$)/g)) {
       const line = m[0];
-      if (!line.trim()) dialogue = false;
-      else if (/^[\u2013\u2014-]\s/u.test(line.trimStart())) dialogue = true;
-      if (dialogue || /^(?: {4}|\t)/.test(line)) mask.fill(1, m.index, m.index + line.length);
+      if (!line.trim()) { dialogue = false; continue; }
+      // Перед репликой в той же строке слова автора можно редактировать.
+      const speech = line.search(/(?:^|:)\s*[\u2013\u2014-]\s/u);
+      const offset = dialogue || /^(?: {4}|\t)/.test(line) ? 0 : speech;
+      if (offset >= 0) mask.fill(1, m.index + offset, m.index + line.length);
+      if (speech >= 0) dialogue = true;
     }
     // Разбираем только границы тегов. Учитываем вложенные цитаты,
     // не ищем конец каждого открытого блока повторным проходом по тексту.
