@@ -19,7 +19,8 @@
   // --- Границы чужого текста: порт humanizer_metrics/markdown.py ------------
   const GAP = R.markdown.gap;
   const QUOTE_MAX_WORDS = R.markdown.quote_max_words;
-  const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+  // После split("\n") остаётся \r. Сохраняем его для исходных смещений.
+  const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})([^\n]*)$/;
   const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})\s*$/;
   const QUOTE_LINE = /^ {0,3}>/;
   const BLOCK_START = /^ {0,3}(?:#{1,6}\s|[-*+]\s|\d{1,9}[.)]\s|(?:-{3,}|\*{3,}|_{3,})\s*$|`{3,}|~{3,})/;
@@ -565,16 +566,16 @@
     return { score: final, band: band(final), penalties, notes, unmeasured, effectiveBans: effBans, mutedMarkers: markers };
   }
 
-  // После адреса до конца строки допускается только заголовок ссылки.
-  const LINK_DEFINITION = /^ {0,3}\[([^\[\]\r\n]+)\]:[ \t]*(?:\r?\n[ \t]*)?(?:<[^<>\r\n]*>|[^\s<>]+)(?:[ \t]+(?:"[^"\r\n]*"|'[^'\r\n]*'|\([^()\r\n]*\)))?[ \t]*\r?$/gmu;
+  // У «[Имя]: [Телефон]» вместо адреса второе поле.
+  const LINK_DEFINITION = /^ {0,3}\[([^\[\]\r\n]+)\]:[ \t]*(?:\r?\n[ \t]*)?(?:<[^<>\r\n]*>|(?!\[[^\[\]\r\n]+\](?=\s|$))[^\s<>]+)(?:[ \t]+(?:"[^"\r\n]*"|'[^'\r\n]*'|\([^()\r\n]*\)))?[ \t]*\r?$/gmu;
   const referenceLabel = label => label.trim().toLowerCase().replace(/\s+/gu, " ");
 
   function afterOperator(text, start) {
     let pos = start;
-    while (pos && /[^\S\r\n]/u.test(text[pos - 1])) pos--;
+    while (pos && (text[pos - 1] === "(" || /[^\S\r\n]/u.test(text[pos - 1]))) pos--;
     if (!pos || !"=+*×÷/−-".includes(text[pos - 1])) return false;
     // В начале строки знак с отступом может открывать пункт списка.
-    if (pos < start && "*+-".includes(text[pos - 1])) {
+    if (pos < start && text[pos] !== "(" && "*+-".includes(text[pos - 1])) {
       pos--;
       while (pos && /[ \t]/u.test(text[pos - 1])) pos--;
       return pos > 0 && !/[\r\n]/u.test(text[pos - 1]);

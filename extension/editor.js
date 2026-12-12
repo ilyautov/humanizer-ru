@@ -157,18 +157,24 @@
     }
   }
 
-  // Инструкция оставить последнюю фразу может находиться и до основного
-  // текста. Связываем её с концовкой только в пределах одного предложения.
+  // Просьба сохранить начало или конец и её предмет должны находиться
+  // в одном предложении. Само примечание может быть в любой части текста.
+  const beginning = /(?<!\p{L})(?:(?:перв|начальн|вступительн)\p{L}+\s+(?:вопрос|абзац|строк[ау]|фраз[ау]|предложение|реплик[ау])|вступление)(?!\p{L})/iu;
   const ending = /(?<!\p{L})(?:последн|финальн|заключительн|следующ)\p{L}+\s+(?:вопрос|абзац|строк[ау]|фраз[ау]|предложение|реплик[ау])(?!\p{L})/iu;
   const preserve = /(?<!\p{L})(?:остав(?:ить|ь(?:те)?|ляем)|сохран(?:ить|и(?:те)?|яем)|без изменений|дословно)(?!\p{L})/iu;
   const doNotEdit = /(?<!\p{L})не\s+(?:удал|убир|убер|убрат|трог|меня|измен|прав|редактир|сокращ)\p{L}+/iu;
 
+  function preserveRequested(body, target) {
+    for (const [sentence] of body.matchAll(/[^.!?]+/gu)) {
+      if (target.test(sentence) && (preserve.test(sentence) || doNotEdit.test(sentence))) return true;
+    }
+    return false;
+  }
+
   function lastParagraphFor(text, type, a) {
     const body = text.slice(0, a).trimEnd();
     if (!/[^.!?][.!?]$/u.test(body) || !/^[ \t]*\r?\n(?:[ \t]*\r?\n)+$/u.test(text.slice(body.length, a))) return;
-    for (const [sentence] of body.matchAll(/[^.!?]+/gu)) {
-      if (ending.test(sentence) && (preserve.test(sentence) || doNotEdit.test(sentence))) return;
-    }
+    if (preserveRequested(body, ending)) return;
     return replacement(text, type, body.length, text.length, "");
   }
 
@@ -192,7 +198,9 @@
 
   function openingFor(text) {
     const head = /^(?:Конечно! )?(?:Вот|Ниже) (?:вариант|пример|варианты|несколько вариантов) ([^:\r\n]{1,180}):[ \t]*\r?\n(?:[ \t]*\r?\n)+/u.exec(text);
-    if (!head || !text.slice(head[0].length).trim()) return;
+    if (!head) return;
+    const body = text.slice(head[0].length);
+    if (!body.trim() || preserveRequested(body, beginning)) return;
     const subject = head[1]
       .replace(/ \(можно (?:скопировать|использовать)(?: как есть)?(?: или (?:подправить|адаптировать) под (?:тон|стиль) бренда)?\)$/u, "")
       .replace(/, в зависимости от тона(?: и конкретики отзыва)?$/u, "")

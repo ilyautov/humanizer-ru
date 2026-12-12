@@ -14,7 +14,8 @@ _DAYS = r"(?:(?:рабочих|календарных)[ \t\u00a0\u202f]+)?дне
 # Ссылка по метке может предшествовать её определению, адрес может быть на следующей строке.
 # После адреса допустим только заголовок. Обычная фраза после двоеточия сохраняет поле.
 _LINK_DEFINITION = re.compile(
-    r"^ {0,3}\[([^\[\]\r\n]+)\]:[ \t]*(?:\r?\n[ \t]*)?(?:<[^<>\r\n]*>|[^\s<>]+)"
+    r"^ {0,3}\[([^\[\]\r\n]+)\]:[ \t]*(?:\r?\n[ \t]*)?"
+    r"(?:<[^<>\r\n]*>|(?!\[[^\[\]\r\n]+\](?=\s|$))[^\s<>]+)"  # [Имя]: [Телефон] содержит два поля
     r"""(?:[ \t]+(?:"[^"\r\n]*"|'[^'\r\n]*'|\([^()\r\n]*\)))?[ \t]*\r?$""", re.M)
 
 READINESS = {
@@ -56,12 +57,12 @@ def _reference_label(label: str) -> str:
 
 def _after_operator(text: str, start: int) -> bool:
     pos = start
-    while pos and text[pos - 1] not in "\r\n" and text[pos - 1].isspace():
+    while pos and text[pos - 1] not in "\r\n" and (text[pos - 1] == "(" or text[pos - 1].isspace()):
         pos -= 1
     if not pos or text[pos - 1] not in "=+*×÷/−-":
         return False
     # Знак с отступом в начале строки может открывать пункт списка.
-    if pos < start and text[pos - 1] in "*+-":
+    if pos < start and text[pos] != "(" and text[pos - 1] in "*+-":
         pos -= 1
         while pos and text[pos - 1] in " \t":
             pos -= 1

@@ -391,6 +391,30 @@ test('Двоеточие перед фразой не превращает по�
     [[0, '[Имя]'], [text.lastIndexOf('[Имя]'), '[Имя]']]);
 });
 
+test('Ограды кода с CRLF сохраняют позицию настоящего поля после блока', () => {
+  for (const fence of ['~~~', '```']) {
+    const text = fence + '\r\n[СУММА]: /url\r\n[СУММА]\r\n' + fence + '\r\n\r\n📮 Цена [СУММА]';
+    const s = create(text);
+    assert.deepEqual(s.queue.filter(f => f.kind === 'placeholder').map(f => f.a), [text.lastIndexOf('[СУММА]')]);
+    assert.ok(s.accept(s.current, '100'));
+    assert.equal(s.text, text.replace('Цена [СУММА]', 'Цена 100'));
+  }
+});
+
+test('Срок в скобках остаётся полем только вне формулы', () => {
+  const text = 'Срок = ([N] дней + 2 дня) / 3.\nДоставка ([N] дней)\n   - [N] дней на возврат';
+  const s = create(text);
+  assert.deepEqual(s.queue.filter(f => f.kind === 'placeholder').map(f => f.a),
+    [text.indexOf('[N]', text.indexOf('Доставка')), text.lastIndexOf('[N]')]);
+});
+
+test('Телефон после имени не делает имя ссылкой', () => {
+  const text = 'Шаблон письма клиенту\n[Имя]: [Телефон]\nУважаемый [Имя]!';
+  const s = create(text);
+  assert.deepEqual(s.queue.filter(f => f.kind === 'placeholder').map(f => f.a),
+    [text.indexOf('[Имя]'), text.indexOf('[Телефон]'), text.lastIndexOf('[Имя]')]);
+});
+
 test('Ипотека. Все места в семи группах остаются доступны в очереди', () => {
   const s = create(fixture('modern/haiku_explain_mortgage.txt'));
   assert.equal(s.queue.length, 28);
@@ -715,6 +739,23 @@ test('Служебные реплики. Неоднозначные случаи
 });
 
 const shortOffer = 'Хотите, чтобы я сократил текст?';
+
+test('Указание сохранить первую строку или абзац исключает удаление вступления', () => {
+  for (const text of [
+    'Вот вариант ответа:\n\nДобрый день!\n\nПримечание для редактора:\nНе удаляйте первый абзац.',
+    'Вот несколько вариантов ответа:\n\nПримечание для редактора:\nСохраните первую строку дословно.',
+    'Вот вариант письма:\r\n\r\nДобрый день!\r\n\r\nОставьте вступление без изменений.',
+  ]) {
+    const s = create(text);
+    assert.ok(s.select(s.queue.findIndex(f => f.a === 0)));
+    assert.equal(s.current.proposal, undefined, text);
+    assert.equal(s.accept(s.current), false);
+    assert.equal(s.text, text);
+  }
+  const s = create('Вот вариант ответа:\n\nСохраните последний абзац. Первую строку обсудим.\n\n' + shortOffer);
+  assert.equal(s.queue.find(f => f.a === 0).proposal?.type, 'opening');
+  assert.ok(!s.queue.some(f => f.proposal?.type === 'offer'));
+});
 
 for (const [question, type] of [[shortOffer, 'offer'], ['Хотите, я сделаю короткую версию?', 'closing']]) {
   test(type + '. Указание сохранить последний вопрос, строку или абзац исключает удаление', () => {

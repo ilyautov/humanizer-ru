@@ -182,6 +182,17 @@ class EditorialTests(unittest.TestCase):
                             for m in fields
                         ])
 
+    def test_fields_outside_crlf_fences(self):
+        texts = []
+        for fence in ("~~~", "```"):
+            texts.extend([f"{fence}\r\n[СУММА]\r\n{fence}",
+                          f"{fence}\r\n[СУММА]: /url\r\n{fence}\r\n\r\nЦена [СУММА]"])
+        for text, js in zip(texts, browser("humanizerScan(item).readiness", texts), strict=True):
+            with self.subTest(text=text):
+                expected = [{"kind": "placeholder", "text": "[СУММА]", "start": 32, "end": 39}] if "Цена" in text else []
+                self.assertEqual(scan_report(text).readiness, expected)
+                self.assertEqual(js, expected)
+
     def test_readiness(self):
         path = ROOT / "eval/corpus/modern"
         cases = [
@@ -197,6 +208,8 @@ class EditorialTests(unittest.TestCase):
             ("[7 мая], [6 ноября], [1], [N], a[N] дней, x = [N] + 2, [N] процентов.", []),
             ("Задача. Срок = [N] дней + 2 дня. Ответ 3 × [N] дней.", []),
             ("Срок =  [N] дней + 2 дня.\nСрок =\t \u00a0\u202f  [N] дней.", []),
+            ("Срок = ([N] дней + 2 дня) / 3.\nРасчёт 2 × ( ( [N] дней + 1 день) / 3).", []),
+            ("Доставка ([N] дней)\n   - ([N] дней) на возврат", ["placeholder"] * 2),
             ("   - [N] дней на доставку\n  +   [N] дней на возврат", ["placeholder"] * 2),
             ("- [N] дней на доставку\n* [N] дней на возврат", ["placeholder"] * 2),
             ("Погасите долг за [N]\u00a0рабочих\u00a0дней.", ["placeholder"]),
@@ -209,6 +222,8 @@ class EditorialTests(unittest.TestCase):
             ('[Имя]: /people "Наши контакты"\n[Сумма]:\n  <https://example.org/a b> (Счёт)\n'
              "[Контакт]: contacts.html 'Связаться с нами'  \n\n[Имя] [Сумма] [Контакт]", []),
             ("[Имя]: добрый день!\n\nС уважением, [Имя]: менеджер по продажам.", ["placeholder"] * 2),
+            ("Шаблон письма клиенту\n[Имя]: [Телефон]\nУважаемый [Имя]!", ["placeholder"] * 3),
+            ("[Имя]: ../contacts/phone.html\n\nНайдите в [Имя].", []),
             ('[Имя]: /people "Наши контакты" и примечание.\n\n[Имя]', ["placeholder"] * 2),
             ("[НОВАЯ ДАТА].\r\n\r\n  [новая   дата]:\r\n  /date", []),
             ("[Сумма]\n\n~~~\n[Сумма]: /prices\n~~~", ["placeholder"]),
