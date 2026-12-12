@@ -2,7 +2,7 @@ name: Update directory branch
 
 # Каталог Claude читает ветку directory: только файлы плагина, без сайта, замеров
 # и CI. Она собирается из main скриптом scripts/build_directory.py, руками её не
-# правят. Новый коммит в ней уходит на проверку каталога, поэтому только по релизу.
+# правят. Новый коммит в ней уходит на проверку каталога. При выпуске берём тег, вручную main.
 
 on:
   release:
@@ -18,9 +18,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: main
+          ref: ${{ github.event.release.tag_name || 'main' }}
           fetch-depth: 0
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
       - name: Собрать дерево и записать коммит в directory
