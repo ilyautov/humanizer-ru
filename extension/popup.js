@@ -1,24 +1,17 @@
-// humanizer-ru: попап и вкладка. Только DOM: движок в
-// vendor/scan.js, правила в vendor/scan-rules.js, факт-замок в vendor/facts.js,
-// подсказки в vendor/hints.js (копии из docs/, их кладёт scripts/build_extension.py). Режим задаёт класс на
-// body: as-tab (?tab=1, широкий режим для длинного текста), без класса попап.
-// Работает и вне контекста расширения (открыт как файл): chrome.* обёрнуты.
+// DOM окна и вкладки. Сканер и подсказки общие с сайтом, история живёт в editor.js.
 (function () {
   "use strict";
-  const $ = (id) => document.getElementById(id);
-  const body = document.body;
+  const $ = id => document.getElementById(id);
   const params = new URLSearchParams(location.search);
-  if (params.get("tab")) body.classList.add("as-tab");
-  const isPopup = !body.classList.contains("as-tab");
-
-  const textEl = $("text"), genreEl = $("genre"), countEl = $("count"), clearBtn = $("clear");
-  const editEl = $("edit"), emptyEl = $("empty"), resultEl = $("result"), runBtn = $("run");
-  const markedEl = $("marked"), statusEl = $("status"), siteLink = $("site-link");
-  const copyBtn = $("copy"), promptBtn = $("prompt"), copiedEl = $("copied");
-  const cmpToggle = $("cmp-toggle"), cmpEl = $("cmp"), afterEl = $("after"), cmpOut = $("cmp-out");
+  const isPopup = params.get("tab") !== "1";
+  document.body.classList.toggle("as-tab", !isPopup);
+  const textEl = $("text"), genreEl = $("genre"), afterEl = $("after"), cmpOut = $("cmp-out");
+  const markedEl = $("marked"), tools = $("tools"), statusEl = $("status");
   const SITE = "https://humanizer-ru.aifrontier.tech/";
-  if (typeof globalThis.humanizerScan !== "function" || !globalThis.humanizerHints) {
-    emptyEl.innerHTML = "<p>Сканер не загрузился: нет vendor/scan.js или vendor/hints.js. Соберите расширение скриптом scripts/build_extension.py.</p>";
+  if (!globalThis.humanizerEditor || !globalThis.humanizerScan || !globalThis.humanizerHints) {
+    $("run-hint").textContent = "Сканер не загрузился. Соберите расширение скриптом scripts/build_extension.py.";
+    $("run-hint").hidden = false;
+    $("run").disabled = true;
     return;
   }
   const RULES = globalThis.HUMANIZER_RULES || {};
@@ -51,167 +44,255 @@
   const wordsOf = (t) => t.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
   const genreLabel = () => genreEl.options[genreEl.selectedIndex].textContent;
   const ruleName = H.ruleName;
-  const updateCount = () => {
-    countEl.textContent = num(wordsOf(textEl.value), "слово", "слова", "слов");
-    clearBtn.hidden = !textEl.value;
-    emptyEl.hidden = !!textEl.value.trim();
-    if (textEl.value.trim()) $("run-hint").hidden = true;
-  };
-
   // Пример с сайта (нейрочерновик для eval-корпуса). Данные, не текст интерфейса.
   const EXAMPLE = "В современном мире успешный бизнес \u2014 это не просто продукт, а целая экосистема ценностей. Наша компания является надёжным партнёром, который играет ключевую роль в развитии вашего дела. Мы предлагаем комплексный подход, способный вывести ваш бренд на новый уровень и раскрыть его потенциал по-настоящему. Стоит отметить, что в условиях растущей конкуренции важно понимать: связь с аудиторией и доверительные отношения становятся главным активом. Именно поэтому мы выстраиваем индивидуальный подход к каждому клиенту. Наше инновационное решение открывает новые горизонты для роста \u2014 от привлечения первых пользователей до масштабирования на международные рынки. Таким образом, выбирая нас, вы выбираете не только сервис, но и команду, которая разделяет ваши амбиции. Можно с уверенностью сказать: вместе мы расширим границы возможного и достигнем результата, который превзойдёт ожидания.";
 
   const humanReason = H.humanReason, structHint = H.structHint, hintFor = H.hintFor;
-
-  // --- Находки в тексте --------------------------------------------------------
-  // Края подсветки тянем до границы слова только для показа: «ключев|ым» режет
-  // слово и выглядит ошибкой. Счёт при этом не меняется.
   const wordEnd = (text, b) => { while (b < text.length && /[\p{L}\p{M}]/u.test(text[b])) b++; return b; };
   const wordStart = (text, a) => { while (a > 0 && /[\p{L}\p{M}]/u.test(text[a - 1])) a--; return a; };
-  function collectSpans(text, r) {
-    const spans = [];
-    for (const h of r.effective_bans) for (const [a, b] of h.positions) spans.push({ a: wordStart(text, a), b: wordEnd(text, b), kind: "ban", cat: "", name: h.name });
-    for (const h of r.muted_markers) for (const [a, b] of h.positions) spans.push({ a: wordStart(text, a), b: wordEnd(text, b), kind: "mk", cat: h.category, name: h.name });
-    spans.sort((x, y) => x.a - y.a || (x.kind === "ban" ? -1 : 1));
-    const out = []; let pos = 0;
-    for (const s of spans) { if (s.a < pos) continue; out.push(s); pos = s.b; }
-    return out;
-  }
   const kindLabel = H.kindLabel;
   const spanTitle = (s) => ruleName(s.kind === "ban" ? s.name : `${s.cat}: ${s.name}`);
+  const bandOf = H.bandOf;
 
-  function renderMarked(text, spans) {
-    let out = "", pos = 0;
-    spans.forEach((s, i) => {
-      out += esc(text.slice(pos, s.a));
-      out += `<mark class="${s.kind}" tabindex="0" role="button" data-i="${i}" aria-label="${esc(kindLabel(s.kind))}: ${esc(spanTitle(s))}">${esc(text.slice(s.a, s.b))}</mark>`;
-      pos = s.b;
-    });
-    out += esc(text.slice(pos));
-    markedEl.innerHTML = out;
-    $("legend").hidden = !spans.length;
-  }
+  let session = null, original = false, typing = false;
+  const visibleText = () => original ? session.original : session.text;
+  const isField = item => item.kind === "placeholder";
+  const isName = item => /(?:^|[^а-яё])имя(?:[^а-яё]|$)/iu.test(item.name);
+  const activeFields = () => session.queue.filter(isField);
+  const keptFields = () => session.kept.filter(isField);
+  const icons = {
+    field: "M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0ZM12 7.5V13m0 3.4v.2",
+    nib: "M5 19l7-7m6-8 2 2q1 1 0 2l-3 3-2 7-12 3 3-12 7-2 3-3q1-1 2 0ZM13 7l4 4M13 12a1 1 0 1 1-2 0 1 1 0 1 1 2 0Z",
+    strike: "M17 6c-2-3-11-3-11 1.3 0 2.4 2.8 3.1 5.8 4.1M18 16c0 5-9 6-12 1.8M3 12h18",
+    check: "m4 12 5 5L20 6",
+    eye: "M2 12Q12-3 22 12 12 27 2 12ZM15.2 12a3.2 3.2 0 1 1-6.4 0 3.2 3.2 0 1 1 6.4 0Z",
+  };
+  const icon = name => `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[name]}"/></svg>`;
 
-  // --- Очередь находок ----------------------------------------------------------
-  // Одна находка в карточке: оборот в своём предложении, правило, что сделать.
-  // Сначала жёсткие запреты, потом маркеры, внутри по порядку текста; в конце
-  // штрафы за структуру, у них нет оборота. Поле i связывает находку с подсветкой.
-  let queue = [], cur = 0;
-  function buildQueue(spans, r) {
-    const q = spans.map((s, i) => ({ ...s, i }));
-    q.sort((x, y) => (x.kind === y.kind ? x.a - y.a : x.kind === "ban" ? -1 : 1));
-    for (const p of [...r.penalties].sort((a, b) => a.points - b.points)) {
-      const h = structHint(p.reason);
-      if (h) q.push({ kind: "struct", reason: p.reason, hint: h });
-    }
-    return q;
-  }
-  // Предложение вокруг оборота, не длиннее ~200 знаков: иначе карточка станет текстом.
-  const STOP = /[.!?…\n]/;
-  function sentenceAround(text, a, b, kind) {
-    const LIM = 90;
-    let s = a; while (s > 0 && !STOP.test(text[s - 1]) && a - s < LIM) s--;
-    let e = b; while (e < text.length && !STOP.test(text[e]) && e - b < LIM) e++;
-    if (e < text.length && /[.!?…]/.test(text[e])) e++;
-    while (s < a && /\s/.test(text[s])) s++;
-    const pre = s > 0 && !STOP.test(text[s - 1]) ? "…" : "";
-    const post = e < text.length && !STOP.test(text[e - 1]) ? "…" : "";
-    return `${pre}${esc(text.slice(s, a))}<mark class="${kind}">${esc(text.slice(a, b))}</mark>${esc(text.slice(b, e).trimEnd())}${post}`;
-  }
-  const KIND_TITLE = { ban: "Лучше убрать", mk: "Проверьте по смыслу", struct: "Структура текста" };
-  const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-  // Прочитанный лист улетает со стопки: копия карточки поверх, живая уже с новым замечанием.
-  function flySheet(back) {
-    const card = $("card");
-    if (calm() || card.hidden) return;
-    const ghost = card.cloneNode(true);
-    ghost.removeAttribute("id"); ghost.removeAttribute("aria-live");
-    ghost.querySelectorAll("[id]").forEach((el) => el.removeAttribute("id"));
-    ghost.classList.remove("step");
-    ghost.classList.add("ghost", back ? "ghost-back" : "ghost-fwd");
-    ghost.setAttribute("aria-hidden", "true"); ghost.inert = true;
-    Object.assign(ghost.style, { top: `${card.offsetTop}px`, left: `${card.offsetLeft}px`, width: `${card.offsetWidth}px`, height: `${card.offsetHeight}px` });
-    card.parentNode.appendChild(ghost);
-    setTimeout(() => ghost.remove(), 420);
-  }
-  function showCard(i, opts = {}) {
-    if (!queue.length || !checked) return;
-    if (opts.announce && queue.length > 1) flySheet(i < cur);
-    cur = (i + queue.length) % queue.length;
-    const f = queue[cur];
-    $("counter").textContent = `Замечание ${cur + 1} из ${queue.length}`;
-    $("kind").className = `kind ${f.kind}`;
-    $("kind").textContent = KIND_TITLE[f.kind];
-    $("kind").title = f.kind === "struct" ? "" : spanTitle(f);
-    if (f.kind === "struct") {
-      $("rule").textContent = humanReason(f.reason);
-      $("rule").hidden = false;
-      $("quote").hidden = true;
-      $("todo").textContent = f.hint;
-    } else {
-      $("rule").textContent = ruleName(f.name);
-      $("rule").hidden = true;
-      $("quote").hidden = false;
-      $("quote").innerHTML = sentenceAround(checked.text, f.a, f.b, f.kind);
-      $("todo").textContent = hintFor(f.kind, f.cat, f.name);
-    }
-    // Шаг по очереди виден: содержимое карточки коротко проявляется заново.
-    const card = $("card");
-    card.classList.remove("step"); void card.offsetWidth; card.classList.add("step");
-    // Под листом видна стопка: сколько замечаний ещё впереди, до двух листов.
-    card.dataset.stack = String(Math.min(2, queue.length - 1 - cur));
-    const one = queue.length < 2;
-    $("prev").disabled = one; $("next-f").disabled = one;
-    $("next-f").firstChild.textContent = cur === queue.length - 1 && !one ? "К первому" : "Следующее";
-    markedEl.querySelectorAll("mark.cur").forEach((m) => m.classList.remove("cur"));
-    if (f.kind !== "struct") {
-      const m = markedEl.querySelector(`mark[data-i="${f.i}"]`);
-      if (m) {
-        m.classList.add("cur");
-        // В попапе текст идёт в общем потоке: прокрутка к нему увела бы карточку
-        // из виду. Во вкладке карточка липкая, текст можно подвинуть.
-        if (opts.scrollText && !isPopup) m.scrollIntoView({ block: "nearest" });
+  function renderSummary(report) {
+    $("score").textContent = report.score;
+    $("why-toggle").style.setProperty("--val", report.score + "%");
+    $("why-toggle").style.setProperty("--score-ink", report.score < CLEAN ? "var(--marker)" : "var(--good)");
+    $("why-toggle").setAttribute("aria-label", `Балл стиля ${report.score} из 100. Как считается балл`);
+    const summary = $("findings");
+    summary.replaceChildren();
+    if (original) { summary.textContent = "До правок"; return; }
+    const fields = activeFields();
+    const count = session.queue.length - fields.length;
+    const total = fields.length + keptFields().length;
+    if (total) {
+      const button = document.createElement("button");
+      button.innerHTML = icon("field") + num(total, "поле", "поля", "полей");
+      button.title = "Перейти к незаполненному полю";
+      button.addEventListener("click", () => {
+        if (fields.length) select(session.queue.indexOf(fields[0]));
+        else revisit(keptFields()[0]);
+      });
+      summary.append(button);
+      if (count) {
+        const dot = document.createElement("span");
+        dot.textContent = "·";
+        summary.append(dot);
       }
     }
-    if (opts.announce) statusEl.textContent = `Замечание ${cur + 1} из ${queue.length}. ${KIND_TITLE[f.kind]}: ${$("rule").textContent}. ${$("todo").textContent}`;
+    if (count) summary.append(num(count, "замечание", "замечания", "замечаний"));
+    else if (!total) summary.append("Разбор завершён");
   }
-  function renderQueue(band, spans, r) {
-    queue = buildQueue(spans, r);
-    $("card").hidden = !queue.length;
-    $("card-clean").hidden = !!queue.length;
-    if (!queue.length) {
-      $("clean-title").textContent = verdictOf(band, spans);
-      $("clean-text").textContent = H.nextLine(band, spans.length > 0, r);
+
+  // Разрывы между абзацами остаются в тексте, но занимают меньше целой строки.
+  function prose(text) {
+    return esc(text).replace(/\n\n/g, '<span class="gap">\n\n</span>');
+  }
+  // Короткие предложения и поля подчёркиваем росчерком. Остальные
+  // фрагменты подчёркнуты в CSS и могут переноситься на другую строку.
+  function ink(words, field, cut) {
+    const path = cut ? "M1 7 Q38 4 99 3.1" : field ?
+      "M1 4 Q37 1 99 3.8 M6 5 Q33 3.2 65 4" : "M1 3.7 Q20 1.7 56 3.2 T99 2.8";
+    return `<span class="ink">${words}<svg class="inkstroke" viewBox="0 0 100 ${cut ? 10 : 7}" preserveAspectRatio="none" aria-hidden="true"><path vector-effect="non-scaling-stroke" d="${path}"/></svg></span>`;
+  }
+  function renderMarked(change) {
+    const text = visibleText();
+    const marks = original ? [] : session.queue.map((item, i) => ({item, i}))
+      .filter(({item}) => item.kind !== "struct").sort((x, y) => x.item.a - y.item.a);
+    // Подсветка принятой буквы может пересекаться с соседним замечанием.
+    function fragment(a, b) {
+      if (!change || a >= change.b || b <= change.a) return prose(text.slice(a, b));
+      const left = Math.max(a, change.a), right = Math.min(b, change.b);
+      return prose(text.slice(a, left)) + `<span class="changed">${prose(text.slice(left, right))}</span>` + prose(text.slice(right, b));
+    }
+    let html = "", pos = 0;
+    for (const {item, i} of marks) {
+      const {a, b, proposal} = item;
+      const active = item === session.current;
+      html += fragment(pos, a);
+      if (active && typing) {
+        const label = isName(item) ? "Имя" : item.name;
+        html += `<input id="field" required autocomplete="off" aria-label="${esc(label)}" placeholder="${esc(label)}" size="10">`;
+      } else {
+        const preview = active && proposal;
+        const inked = proposal || (isField(item) && b - a <= 10);
+        const cls = [isField(item) ? "field" : item.kind, active && "cur", preview && "proposal", inked && "inked"].filter(Boolean).join(" ");
+        const words = inked ? ink(fragment(a, b), isField(item), preview) : fragment(a, b);
+        const insertion = preview?.type === "promo" ? `<ins>${esc(proposal.after)}</ins>` : "";
+        const label = `Показать замечание к фразе «${text.slice(a, b)}»`;
+        html += `<mark role="button" tabindex="0" data-i="${i}" class="${cls}" aria-label="${esc(label)}" aria-pressed="${active}">` +
+          (preview ? `<del>${words}</del>${insertion}` : words) + "</mark>";
+      }
+      pos = b;
+    }
+    // Короткая подпись отдельной строкой после письма.
+    const signature = text.lastIndexOf("\n\n") + 2;
+    if (signature > 1 && signature >= pos && /^[А-ЯЁ][а-яё-]+(?: [А-ЯЁ][а-яё-]+)?, [а-яё][^\n.!?]{2,52}$/u.test(text.slice(signature))) {
+      html += fragment(pos, signature) + `<span class="signature">${fragment(signature, text.length)}</span>`;
+    } else html += fragment(pos, text.length);
+    markedEl.innerHTML = html;
+    const target = markedEl.querySelector(".cur, #field");
+    if (target) {
+      target.scrollIntoView({block: "nearest"});
+      if (typing) target.focus({preventScroll: true});
+    }
+  }
+
+  function describe(item) {
+    if (isField(item)) {
+      const name = isName(item);
+      const title = item.name === "[Имя]" ? "Укажите имя получателя" : `Заполните поле «${item.name}»`;
+      return ["field", "Перед отправкой", title, `Для шаблона можно оставить «${item.name}».`,
+        typing ? "Сохранить" : name ? "Вписать имя" : "Заполнить"];
+    }
+    const manual = "Исправить вручную";
+    if (item.kind === "wrapper") return ["field", "Перед отправкой", "Служебная реплика", "Уберите её, если она относится к работе с черновиком.", manual];
+    if (item.kind === "note") return ["field", "Перед отправкой", "Редакторская пометка", "Выполните указание и уберите пометку из текста.", manual];
+    if (item.kind === "struct") return ["nib", "Структура текста", humanReason(item.reason), item.hint, manual];
+    if (item.proposal?.type === "promo") return ["nib", "Канцелярит", "«По акции» короче на слово", "Условие акции остаётся в письме.", "Принять"];
+    if (item.proposal?.type === "intro") {
+      const title = session.text.slice(item.b).startsWith(" в рамках акции") ? "Начните с условия акции" : "Начните сразу с сути";
+      return ["strike", "Лишняя вводная", title, "Уберите «Стоит отметить, что».", "Убрать вводную"];
+    }
+    if (/^в рамках$/iu.test(item.name)) {
+      return ["nib", item.cat, "Уточните смысл оборота", "Проверьте, подходит ли здесь «по», «при» или «во время».", manual];
+    }
+    return ["nib", item.cat || "Шаблонный оборот", ruleName(item.name), hintFor(item.kind, item.cat, item.name), manual];
+  }
+
+  function renderDesk(report) {
+    const {current, index, queue, accepted, kept} = session;
+    const field = keptFields()[0];
+    let details;
+    if (original) {
+      details = ["eye", "Сравнение", "Балл стиля до и после", `${report.score} → ${session.report.score} из 100`, "Вернуться к правкам"];
+    } else if (current) {
+      details = describe(current);
+    } else {
+      const outcome = accepted || kept.length ? `Исправлено ${accepted}, оставлено ${kept.length}` : "Замечаний нет";
+      details = [field ? "field" : "check", field ? "Перед отправкой" : "Разбор завершён", outcome,
+        field ? "В тексте осталось поле " : "Перечитайте текст перед отправкой.", "Редактировать"];
+    }
+    const [symbol, kind, title, advice, action] = details;
+    $("kind").className = symbol === "field" ? "field" : symbol === "check" ? "done" : "";
+    $("kind").innerHTML = icon(symbol) + esc(kind);
+    $("rule").textContent = title;
+    $("todo").textContent = advice;
+    if (!original && !current && field) {
+      const link = document.createElement("button");
+      link.textContent = field.name;
+      link.addEventListener("click", () => revisit(field));
+      $("todo").append(link, ".");
+    }
+    $("steer").hidden = original || !current || typing;
+    $("counter").textContent = current && !original ? `${index + 1} из ${queue.length}` : "";
+    $("prev").disabled = $("next-f").disabled = queue.length < 2;
+    $("apply").innerHTML = (typing || (!original && current?.proposal) ? icon("check") : "") + esc(action);
+    $("keep").hidden = original || !current;
+    $("keep").textContent = typing ? "Отмена" : "Оставить";
+    $("original").hidden = original || typing;
+    $("undo").disabled = original || typing || !session.canUndo;
+    $("redo").disabled = original || typing || !session.canRedo;
+    statusEl.textContent = [`Балл стиля ${report.score} из 100`, $("counter").textContent, kind, title, $("todo").textContent].filter(Boolean).join(". ");
+  }
+
+  function render(change) {
+    const report = original ? globalThis.humanizerScan(session.original, session.genre) : session.report;
+    $("copy-text").title = original ? "Скопировать оригинал" : "Скопировать текст";
+    renderSummary(report);
+    renderDesk(report);
+    renderMarked(change);
+  }
+  function select(index) {
+    if (typing || !session.select(index)) return;
+    const fromMark = document.activeElement.closest("mark");
+    render();
+    if (fromMark) (markedEl.querySelector(".cur") || $("apply")).focus({preventScroll: true});
+  }
+  function step(by) {
+    const length = session.queue.length;
+    if (length > 1) select((session.index + by + length) % length);
+  }
+  function save() {
+    store.set("local", "last", {text: session.text, after: afterEl.value});
+  }
+  function commit(change) {
+    typing = original = false;
+    genreEl.value = session.genre;
+    textEl.value = session.text;
+    render(change);
+    save();
+  }
+  function revisit(field) {
+    if (!typing && session.revisit(field)) { render(); $("apply").focus(); }
+  }
+  function apply() {
+    if (original) { original = false; render(); return; }
+    const item = session.current;
+    if (!item || (!item.proposal && !isField(item))) { edit(item); return; }
+    if (isField(item) && !typing) { typing = true; render(); return; }
+    const input = $("field");
+    if (input && !input.value.trim()) {
+      input.value = "";
+      input.reportValidity();
       return;
     }
-    showCard(0);
+    const change = session.accept(item, input?.value);
+    if (change) { commit(change); $("apply").focus(); }
   }
-  $("prev").addEventListener("click", () => showCard(cur - 1, { scrollText: true, announce: true }));
-  $("next-f").addEventListener("click", () => showCard(cur + 1, { scrollText: true, announce: true }));
-  // Стрелки листают очередь, пока фокус не в поле ввода.
-  document.addEventListener("keydown", (ev) => {
-    if (body.dataset.mode !== "view" || !queue.length) return;
-    if (ev.target.closest("textarea, input, select") || ev.altKey || ev.ctrlKey || ev.metaKey) return;
-    if (ev.key === "ArrowRight") { ev.preventDefault(); showCard(cur + 1, { scrollText: true, announce: true }); }
-    if (ev.key === "ArrowLeft") { ev.preventDefault(); showCard(cur - 1, { scrollText: true, announce: true }); }
+  function keep() {
+    if (typing) { typing = false; render(); $("apply").focus(); return; }
+    if (session.keep(session.current)) {
+      render();
+      if (!session.current) $("apply").focus();
+    }
+  }
+  function navigate(event) {
+    const mark = event.target.closest("mark");
+    if (mark && (!event.key || event.key === "Enter" || event.key === " ")) {
+      event.preventDefault();
+      select(Number(mark.dataset.i));
+    }
+  }
+  markedEl.addEventListener("click", navigate);
+  markedEl.addEventListener("keydown", navigate);
+  $("apply").addEventListener("click", apply);
+  $("keep").addEventListener("click", keep);
+  $("prev").addEventListener("click", () => step(-1));
+  $("next-f").addEventListener("click", () => step(1));
+  $("original").addEventListener("click", () => { original = true; render(); $("apply").focus(); });
+  for (const op of ["undo", "redo"]) $(op).addEventListener("click", () => {
+    if (session[op]()) { commit(); store.set("local", "genre", session.genre); }
   });
-  // Клик по обороту в тексте открывает его в карточке.
-  function pickMark(m) {
-    const qi = queue.findIndex((f) => f.i === +m.dataset.i);
-    if (qi < 0) return;
-    showCard(qi, { announce: true });
-    const top = $("card").getBoundingClientRect().top;
-    if (top < 0 || top > window.innerHeight - 80) $("card").scrollIntoView({ block: "start", behavior: "smooth" });
-  }
-  markedEl.addEventListener("click", (ev) => { const m = ev.target.closest("mark"); if (m) pickMark(m); });
-  markedEl.addEventListener("keydown", (ev) => {
-    const m = ev.target.closest("mark");
-    if (m && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); pickMark(m); }
+  document.addEventListener("keydown", ev => {
+    if ($("result").hidden || document.querySelector("dialog[open]") || original || ev.isComposing) return;
+    if (typing) {
+      if (ev.key === "Escape") { ev.preventDefault(); keep(); }
+      if (ev.key === "Enter" && ev.target === $("field")) { ev.preventDefault(); apply(); }
+      return;
+    }
+    if (ev.altKey || ev.metaKey || ev.ctrlKey || ev.shiftKey || !getSelection().isCollapsed) return;
+    if (ev.key === "ArrowLeft" || ev.key === "ArrowRight") {
+      ev.preventDefault();
+      step(ev.key === "ArrowLeft" ? -1 : 1);
+    }
   });
 
-  // --- Вердикт словами ------------------------------------------------------------
-  const bandOf = H.bandOf;
-  const TAG = { good: "мало маркеров", warn: "есть маркеры", bad: "много маркеров" };
   function verdictOf(band, spans) {
     if (band === "good") return spans.length ? "Мало шаблонных оборотов" : "Шаблонных оборотов не найдено";
     if (band === "warn") return "Нужна точечная правка";
@@ -240,51 +321,15 @@
 
   const unmeasuredLine = H.unmeasuredLine;
 
-  // --- Режимы: ввод и результат -------------------------------------------------
-  let checked = null; // { text, r, spans }
-  function setMode(mode) {
-    const edit = mode === "edit";
-    editEl.hidden = !edit;
-    resultEl.hidden = edit;
-    body.dataset.mode = mode;
-    // Жанр один: под полем ввода или над текстом результата.
-    (edit ? $("edit-meta") : $("text-genre")).appendChild($("genre-box"));
-    if (edit) updateCount();
-  }
-
-  let lastReport = "";
-  // Балл набегает от нуля. Таймер, а не requestAnimationFrame: во вкладке в фоне rAF стоит.
-  function countUp(el, to) {
-    clearInterval(el.tick);
-    if (calm() || to === 0) { el.textContent = to; return; }
-    const t0 = Date.now(), dur = 520;
-    el.tick = setInterval(() => {
-      const k = Math.min(1, (Date.now() - t0) / dur);
-      el.textContent = Math.round(to * (1 - Math.pow(1 - k, 3)));
-      if (k === 1) clearInterval(el.tick);
-    }, 16);
-  }
-  function renderResult(text, r, stale) {
-    const band = bandOf(r);
-    const spans = collectSpans(text, r);
-    checked = { text, r, spans };
-
-    resultEl.className = band;
-    countUp($("score"), r.score);
-    $("band").textContent = TAG[band];
-    $("gauge").setAttribute("aria-label", `Балл стиля ${r.score} из 100`);
-    // setTimeout, а не requestAnimationFrame: в неактивной вкладке rAF не тикает.
-    setTimeout(() => { $("fill").style.transform = `scaleX(${r.score / 100})`; $("pin").style.left = `${r.score}%`; }, 30);
-    let verdict = verdictOf(band, spans);
-
-    const readiness = H.renderReadiness($("popup-readiness"), r, textEl, () => {
-      openCompare(false);
-      setMode("edit");
-    });
+  function reportText() {
+    const r = original ? globalThis.humanizerScan(session.original, session.genre) : session.report;
+    const spans = [...session.queue, ...session.kept].filter(f => f.kind === "ban" || f.kind === "mk");
+    const verdict = verdictOf(bandOf(r), spans);
+    const readiness = H.renderReadiness($("popup-readiness"), r, textEl, () => edit());
+    if (original) $("popup-readiness").hidden = true;
     const pens = [...r.penalties].sort((a, b) => a.points - b.points);
     $("pens").innerHTML = pens.map((p) => reasonRow(p, r)).join("");
     $("pens").hidden = !pens.length;
-    $("why").open = false;
     $("why-sum").textContent = pens.length ? "Как считается балл и что его снизило" : "Как считается балл";
 
     const gn = genreNote();
@@ -292,23 +337,11 @@
     $("notes").textContent = r.notes.join(" "); $("notes").hidden = !r.notes.length;
     const gap = unmeasuredLine(r);
     $("unmeasured").textContent = gap; $("unmeasured").hidden = !gap;
-    $("text-meta").textContent = `Ваш текст, ${num(r.words, "слово", "слова", "слов")}${stale ? ", прошлая проверка" : ""}`;
-    promptBtn.className = `btn btn-wide ${r.score < CLEAN || spans.length ? "btn-cta" : ""}`;
-    if (r.score < CLEAN) { siteLink.textContent = "Скилл для агентов: правка по тем же правилам"; siteLink.href = SITE + "#install"; }
-    else { siteLink.textContent = "Сайт и скилл для агентов"; siteLink.href = SITE; }
-
-    renderMarked(text, spans);
-    renderQueue(band, spans, r);
-    if (queue.length && band !== "good") verdict = `${num(queue.length, "замечание", "замечания", "замечаний")}, начните с первого`;
-    $("verdict").textContent = verdict;
-    renderCompare();
-    statusEl.textContent = `Балл стиля ${r.score} из 100. ${verdict}.`;
-
     const bans = r.effective_bans.reduce((n, h) => n + h.count, 0);
     const marks = r.muted_markers.reduce((n, h) => n + h.count, 0);
     const found = new Map();
     for (const s of spans) { const k = `${kindLabel(s.kind)} / ${spanTitle(s)}`; found.set(k, (found.get(k) || 0) + 1); }
-    lastReport = [
+    return [
       `humanizer-ru: балл стиля ${r.score}/100, ${verdict.toLowerCase()}`,
       `жанр: ${genreLabel()} / ${num(r.words, "слово", "слова", "слов")} / запретов ${bans}, маркеров ${marks}`,
       readiness,
@@ -318,25 +351,6 @@
       "Балл считают правила сканера, это не вероятность авторства ИИ.",
       SITE,
     ].filter(Boolean).join("\n");
-  }
-
-  // Подсказка под кнопкой: пустое поле или текст не на русском. Балла во
-  // втором случае нет совсем: английский абзац иначе получил бы 100 «чисто».
-  const RUN_HINT = $("run-hint").textContent;
-  const showRunHint = (msg) => { $("run-hint").textContent = msg; $("run-hint").hidden = false; statusEl.textContent = msg; };
-  function check(opts = {}) {
-    const text = textEl.value;
-    if (!text.trim()) { setMode("edit"); if (opts.focus) { showRunHint(RUN_HINT); textEl.focus(); } return false; }
-    if (!globalThis.humanizerIsRussian(text)) {
-      checked = null; setMode("edit"); showRunHint(H.NOT_RUSSIAN);
-      if (opts.focus) textEl.focus();
-      return false;
-    }
-    renderResult(text, globalThis.humanizerScan(text, genreEl.value || null), !!opts.stale);
-    setMode("view");
-    if (!opts.stale) store.set("local", "last", { text, after: afterEl.value });
-    if (opts.focus) $("verdict").focus();
-    return true;
   }
 
   // --- Промпт для правки ------------------------------------------------------------
@@ -358,8 +372,8 @@
     return text.slice(wordStart(text, a), wordEnd(text, b)).replace(/\s+/g, " ").replace(/[\s,;:]+$/, "");
   };
   function buildPrompt() {
-    if (!checked) return "";
-    const { text, r } = checked;
+    if (!session) return "";
+    const { text, report: r } = session;
     // Все находки, а не только подсвеченные: подсветка прячет пересечения.
     // Маркер внутри запрета («стоит отметить» в «Стоит отметить, что») не дублируем.
     const banRanges = [];
@@ -400,30 +414,6 @@
     ].join("\n");
   }
 
-  async function copyText(btn, value, okMsg) {
-    let ok = false;
-    try { await navigator.clipboard.writeText(value); ok = true; } catch (e) { /* нет доступа к буферу */ }
-    copiedEl.textContent = ok ? okMsg : "Не удалось скопировать: браузер не дал доступ к буферу обмена.";
-    copiedEl.hidden = false;
-    statusEl.textContent = copiedEl.textContent;
-    if (ok) {
-      // Кнопка сама говорит, что сработало, ширина при этом не прыгает.
-      btn.dataset.label ||= btn.textContent;
-      btn.style.minWidth = `${btn.offsetWidth}px`;
-      btn.classList.add("done");
-      btn.innerHTML = '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M4.5 10.5 8.5 14.5 15.5 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Скопировано';
-      clearTimeout(btn.back);
-      btn.back = setTimeout(() => { btn.textContent = btn.dataset.label; btn.classList.remove("done"); btn.style.minWidth = ""; }, 1600);
-    }
-    clearTimeout(copyText.t);
-    copyText.t = setTimeout(() => { copiedEl.hidden = true; }, 4000);
-  }
-  promptBtn.addEventListener("click", () => copyText(promptBtn, buildPrompt(), "Задание скопировано. Вставьте его в любой чат-бот, а ответ вставьте сюда кнопкой «Проверить исправленный текст»."));
-  copyBtn.addEventListener("click", () => {
-    if (cmpTimer !== null) renderCompare({ scroll: false });
-    copyText(copyBtn, [lastReport, lastCompareReport].filter(Boolean).join("\n"), "Отчёт скопирован.");
-  });
-
   // --- Было / стало ------------------------------------------------------------------
   let lastCompareReport = "";
   const findingsOf = (r) => {
@@ -439,19 +429,13 @@
     if (items.length > CHIPS_MAX) shown.push(`<li class="more">ещё ${items.length - CHIPS_MAX}</li>`);
     return `<ul class="chips">${shown.join("")}</ul>`;
   };
-  function openCompare(open) {
-    cmpEl.hidden = !open;
-    cmpToggle.setAttribute("aria-expanded", String(open));
-    if (open) renderCompare();
-    else lastCompareReport = "";
-  }
   function renderCompare({ scroll = true } = {}) {
     lastCompareReport = "";
-    if (cmpEl.hidden || !checked) return;
+    if (!session) return;
     const after = afterEl.value;
     if (!after.trim()) { cmpOut.hidden = true; cmpOut.innerHTML = ""; return; }
     if (!globalThis.humanizerIsRussian(after)) { cmpOut.hidden = false; cmpOut.innerHTML = `<p class="lang-warn">${esc(H.NOT_RUSSIAN)}</p>`; return; }
-    const rBefore = checked.r, rAfter = globalThis.humanizerScan(after, genreEl.value || null);
+    const rBefore = session.report, rAfter = globalThis.humanizerScan(after, genreEl.value || null);
     const d = rAfter.score - rBefore.score;
     const delta = d > 0 ? `+${d}` : d < 0 ? `−${-d}` : "0";
     const fb = findingsOf(rBefore), fa = findingsOf(rAfter);
@@ -465,7 +449,7 @@
       const was = fb.has(k) ? fb.get(k).n : 0;
       if (v.n > was) fresh.push([v.label, v.n - was]);
     }
-    const comparison = H.compareFacts(checked.text, after);
+    const comparison = H.compareFacts(session.text, after);
     const bBand = bandOf(rBefore), aBand = bandOf(rAfter);
     const verdict = d > 0 ? "Правка уменьшила штраф по правилам сканера." : d < 0 ? "Правка увеличила штраф по правилам сканера." : "Балл не изменился.";
     const wasHidden = cmpOut.hidden;
@@ -496,75 +480,141 @@
       fresh.length ? `  появились: ${fresh.map(([l, n]) => l + (n > 1 ? ` ×${n}` : "")).join(", ")}` : "",
     ].filter(Boolean).join("\n");
   }
-  cmpToggle.addEventListener("click", () => {
-    const open = cmpEl.hidden;
-    openCompare(open);
-    if (open) afterEl.focus();
-  });
-  cmpOut.addEventListener("click", (ev) => {
-    if (!ev.target.closest("#adopt")) return;
-    textEl.value = afterEl.value; afterEl.value = "";
-    openCompare(false);
-    check({ focus: true });
-  });
-  let cmpTimer = null;
+
+  let cmpTimer;
   afterEl.addEventListener("input", () => {
-    lastCompareReport = "";
+    // Не принимать новый текст по результату предыдущей сверки.
+    const adopt = $("adopt");
+    if (adopt) adopt.disabled = true;
     clearTimeout(cmpTimer);
-    cmpTimer = setTimeout(() => {
-      cmpTimer = null;
-      renderCompare();
-      if (checked) store.set("local", "last", { text: checked.text, after: afterEl.value });
-    }, 250);
+    save();
+    cmpTimer = setTimeout(() => renderCompare(), 250);
+  });
+  cmpOut.addEventListener("click", ev => {
+    if (!ev.target.closest("#adopt")) return;
+    textEl.value = afterEl.value;
+    afterEl.value = "";
+    check();
   });
 
-  // --- События ввода --------------------------------------------------------------
-  textEl.addEventListener("input", updateCount);
-  // Вставка в пустое поле сразу проверяет: вставил и видишь результат.
-  textEl.addEventListener("paste", () => {
-    if (textEl.value.trim()) return;
-    setTimeout(() => { updateCount(); check({ focus: true }); }, 0);
+  function showTools(view) {
+    const reviewing = !$("result").hidden;
+    const titles = {options: "Ещё", why: "Балл стиля", cmp: "Сравнение версий"};
+    for (const id of Object.keys(titles)) $(id).hidden = id !== view;
+    $("tools-title").textContent = titles[view];
+    $("back").hidden = view === "options";
+    $("editor-options").hidden = $("exports").hidden = !reviewing || original || typing;
+    $("preferences").hidden = !reviewing || original || typing;
+    $("notice").textContent = "";
+    if (view === "why") reportText();
+    if (view === "cmp") renderCompare({scroll: false});
+    if (!tools.open) tools.showModal();
+    tools.querySelector(".tool-content").scrollTop = 0;
+    if (view === "cmp") afterEl.focus();
+    else if (view === "why") $("back").focus();
+    else $("close-tools").focus();
+  }
+  $("more").addEventListener("click", () => showTools("options"));
+  $("back").addEventListener("click", () => showTools("options"));
+  $("details").addEventListener("click", () => showTools("why"));
+  $("why-toggle").addEventListener("click", () => showTools("why"));
+  $("cmp-toggle").addEventListener("click", () => showTools("cmp"));
+  $("close-tools").addEventListener("click", () => tools.close());
+  tools.addEventListener("close", () => clearTimeout(cmpTimer));
+
+  async function copyText(value, message) {
+    try {
+      await navigator.clipboard.writeText(value);
+      if (tools.open) $("notice").textContent = message;
+      else {
+        statusEl.textContent = message;
+        const label = $("copy-text").querySelector("span");
+        label.textContent = "Скопировано";
+        clearTimeout(copyText.timer);
+        copyText.timer = setTimeout(() => { label.textContent = "Копировать"; }, 1400);
+      }
+    } catch {
+      $("plain").value = value;
+      $("fallback").showModal();
+      $("plain").focus();
+      $("plain").select();
+    }
+  }
+  $("fallback").addEventListener("close", () => { $("plain").value = ""; });
+  $("copy-text").addEventListener("click", () => copyText(visibleText(), "Текст скопирован."));
+  $("prompt").addEventListener("click", () => copyText(buildPrompt(), "Задание скопировано. Вставьте его в чат-бот."));
+  $("copy").addEventListener("click", () => {
+    clearTimeout(cmpTimer);
+    renderCompare({scroll: false});
+    copyText([reportText(), lastCompareReport].filter(Boolean).join("\n"), "Отчёт скопирован.");
   });
-  textEl.addEventListener("keydown", (ev) => {
-    if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); check({ focus: true }); }
-  });
-  runBtn.addEventListener("click", () => check({ focus: true }));
-  if (/Mac/i.test(navigator.platform || navigator.userAgent)) document.querySelector(".kbd-hint kbd").textContent = "Cmd";
-  $("edit-btn").addEventListener("click", () => {
-    openCompare(false);
-    setMode("edit");
+
+  function updateCount() {
+    $("count").textContent = num(wordsOf(textEl.value), "слово", "слова", "слов");
+    $("clear").hidden = !textEl.value && !session;
+    $("run-hint").hidden = true;
+  }
+  function setEditing(editing) {
+    tools.close();
+    $("edit").hidden = !editing;
+    $("result").hidden = $("history").hidden = $("copy-text").hidden = editing;
+    $("example").hidden = !!session;
+    $("cancel-edit").hidden = !session;
+    if (editing) {
+      $("meta").prepend($("genre-box"));
+      updateCount();
+    } else $("preferences").append($("genre-box"));
+  }
+  function edit(item) {
+    original = typing = false;
+    setEditing(true);
     textEl.focus();
+    if (item && item.kind !== "struct") textEl.setSelectionRange(item.a, item.b);
+  }
+  function check({restore = false} = {}) {
+    const text = textEl.value;
+    if (!text.trim() || !globalThis.humanizerIsRussian(text)) {
+      edit();
+      $("run-hint").textContent = text.trim() ? H.NOT_RUSSIAN : "Сначала вставьте текст в поле выше.";
+      $("run-hint").hidden = false;
+      return;
+    }
+    if (!session) session = globalThis.humanizerEditor.create(text, genreEl.value);
+    else session.edit(text, genreEl.value);
+    setEditing(false);
+    if (restore) render();
+    else commit();
+    markedEl.focus({preventScroll: true});
+  }
+  function reset() {
+    clearTimeout(cmpTimer);
+    session = null;
+    lastCompareReport = textEl.value = afterEl.value = "";
+    for (const id of ["marked", "cmp-out", "popup-readiness", "todo", "rule", "status", "findings"]) $(id).replaceChildren();
+    store.remove("local", "last");
+    edit();
+  }
+
+  textEl.addEventListener("input", updateCount);
+  textEl.addEventListener("paste", () => {
+    if (!textEl.value.trim()) setTimeout(() => check(), 0);
   });
+  textEl.addEventListener("keydown", ev => {
+    if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); check(); }
+  });
+  $("run").addEventListener("click", () => check());
+  if (/Mac/i.test(navigator.platform)) document.querySelector(".kbd-hint").textContent = "Cmd Enter";
+  $("edit-btn").addEventListener("click", () => edit());
+  $("cancel-edit").addEventListener("click", () => {
+    textEl.value = session.text;
+    check();
+  });
+  $("example").addEventListener("click", () => { textEl.value = EXAMPLE; check(); });
+  $("clear").addEventListener("click", reset);
+  $("new-btn").addEventListener("click", reset);
   genreEl.addEventListener("change", () => {
     store.set("local", "genre", genreEl.value);
-    if (body.dataset.mode === "view") check();
-  });
-  $("example").addEventListener("click", () => { textEl.value = EXAMPLE; afterEl.value = ""; updateCount(); check({ focus: true }); });
-  // Сброс: пустое поле, прошлая проверка забыта. Из режима просмотра тоже:
-  // кнопка «Новый текст» рядом с «Изменить текст».
-  function resetText() {
-    textEl.value = ""; afterEl.value = ""; checked = null; queue = [];
-    openCompare(false);
-    store.remove("local", "last");
-    setMode("edit");
-    updateCount(); textEl.focus();
-  }
-  clearBtn.addEventListener("click", resetText);
-  $("new-btn").addEventListener("click", resetText);
-
-  // --- Во вкладке ------------------------------------------------------------------------
-  // Широкий режим для длинного текста: та же страница вкладкой (?tab=1).
-  // chrome.tabs.create со своим адресом разрешений не требует. Текст едет через
-  // storage.session, как из контекстного меню.
-  const toTab = $("to-tab");
-  const canTab = hasChrome && chrome.tabs && chrome.runtime && chrome.runtime.getURL;
-  if (isPopup) toTab.hidden = false;
-  toTab.addEventListener("click", async () => {
-    if (!canTab) { copiedEl.textContent = "Вкладка открывается только в установленном расширении."; copiedEl.hidden = false; statusEl.textContent = copiedEl.textContent; return; }
-    const text = textEl.value;
-    if (text.trim()) await store.set("session", "pending", { text, at: Date.now() });
-    await chrome.tabs.create({ url: chrome.runtime.getURL("popup.html?tab=1") });
-    window.close();
+    if (!$("result").hidden) check();
   });
 
   // --- Тема: авто, светлая, тёмная ------------------------------------------------------
@@ -582,49 +632,49 @@
   try { applyTheme(localStorage.getItem("humanizer-ru:theme") || "auto"); } catch (e) { applyTheme("auto"); }
   themeBtns.forEach((b) => b.addEventListener("click", () => { applyTheme(b.dataset.themeSet); store.set("local", "theme", b.dataset.themeSet); }));
 
-  // Выделение из контекстного меню: при старте и, если вкладка уже открыта, по
-  // событию storage.onChanged.
-  async function takePending() {
-    const pending = await store.get("session", "pending");
-    if (!(pending && pending.text && Date.now() - (pending.at || 0) < 60000)) return false;
-    await store.remove("session", "pending");
-    textEl.value = pending.text; afterEl.value = "";
-    openCompare(false);
-    updateCount();
-    check();
-    return true;
-  }
-  try {
-    // Только вкладка: попап сам кладёт pending для вкладки и не должен его перехватить.
-    if (!isPopup && hasChrome && chrome.storage.onChanged) {
-      chrome.storage.onChanged.addListener((changes, area) => {
-        if (area === "session" && changes.pending && changes.pending.newValue) takePending();
-      });
+  // Контекстное меню использует pending. Для каждого ручного перехода
+  // создаём отдельную запись, которую читает только адресат.
+  const toTab = $("to-tab");
+  toTab.hidden = !isPopup;
+  toTab.addEventListener("click", async () => {
+    if (!hasChrome || !chrome.tabs?.create || !chrome.runtime?.getURL) {
+      $("notice").textContent = "Вкладка открывается только в установленном расширении.";
+      return;
     }
-  } catch (e) { /* вне расширения */ }
-
-  // --- Старт ------------------------------------------------------------------------------
-  (async () => {
+    const token = crypto.randomUUID();
+    const key = "editor-transfer:" + token;
+    toTab.disabled = true;
     try {
-      const v = hasChrome && chrome.runtime && chrome.runtime.getManifest ? chrome.runtime.getManifest().version : "";
-      if (v) $("version").textContent = `v${v}`;
-    } catch (e) { /* вне расширения */ }
+      await chrome.storage.session.set({[key]: {text: textEl.value, after: afterEl.value, at: Date.now()}});
+      await chrome.tabs.create({url: chrome.runtime.getURL("popup.html?tab=1&transfer=" + token)});
+      window.close();
+    } catch {
+      await store.remove("session", key);
+      $("notice").textContent = "Не удалось открыть вкладку. Текст остаётся в этом окне.";
+      toTab.disabled = false;
+    }
+  });
+
+  async function start() {
+    if (hasChrome && chrome.runtime?.getManifest) $("version").textContent = "v" + chrome.runtime.getManifest().version;
     const theme = await store.get("local", "theme");
     if (theme) applyTheme(theme);
-    // Жанр это настройка, а не свойство текста: живёт отдельно.
     const genre = await store.get("local", "genre");
-    if (genre && [...genreEl.options].some((o) => o.value === genre)) genreEl.value = genre;
-    if (await takePending()) return;
-    const last = await store.get("local", "last");
-    if (last && last.text) {
-      textEl.value = last.text;
-      afterEl.value = last.after || "";
-      updateCount();
-      check({ stale: true });
-    } else {
-      setMode("edit");
-      updateCount();
-      textEl.focus();
+    if (genre && [...genreEl.options].some(o => o.value === genre)) genreEl.value = genre;
+
+    const token = !isPopup && params.get("transfer");
+    const key = token ? "editor-transfer:" + token : "pending";
+    const incoming = await store.get("session", key);
+    if (incoming) await store.remove("session", key);
+    if (token) history.replaceState(null, "", "?tab=1");
+    const fresh = incoming && Date.now() - (incoming.at || 0) < 60000;
+    const data = fresh ? incoming : await store.get("local", "last");
+    if (data) {
+      textEl.value = data.text;
+      afterEl.value = data.after || "";
     }
-  })();
+    if (textEl.value.trim()) check({restore: !fresh});
+    else edit();
+  }
+  start();
 })();
