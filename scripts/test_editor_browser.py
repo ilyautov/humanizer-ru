@@ -325,6 +325,9 @@ def grouped_review(page: Page, view: View, capture) -> None:
 
     for text, selected in [
         ("Товар\n✅Год\n✅ Оплата\n✅\uFE0FПеревод", "✅\uFE0F"),
+        ("Товар\n👉🏾Оплата\n👉🏽Доставка", "👉🏽"),
+        ("Фото\n## 👉🏾Оплата\n## 👉🏽Доставка", "## 👉🏽"),
+        ("Санкт-Петербург—Москва—Сочи", "—"),
         ("Фото\n## Как проверить статус\nОкно\n## Условия договора", "## Условия"),
         ("Товар\n**Кратко о товаре**\nПродажи\n**Продолжение**\n", "**Продолжение**"),
     ]:
@@ -336,8 +339,28 @@ def grouped_review(page: Page, view: View, capture) -> None:
         button("Исправить вручную").click()
         assert_selection_visible(page.locator(view.source), selected)
 
+    for action in ["Оставить", "Убрать вводную"]:
+        scan(page, view, "Заказ отправлен. — День. Стоит отметить, что заказ готов. "
+             "Встреча — завтра. В рамках акции доставка бесплатна.")
+        page.locator("#next-f").click()
+        expect(page.locator("#counter")).to_have_text("2 из 3")
+        button(action).click()
+        expect(page.locator("#counter")).to_have_text("2 из 2")
+        expect(page.locator("#marked ins")).to_have_text("По")
+        page.locator("#undo").click()
+        expect(button("Убрать вводную")).to_be_visible()
+        page.locator("#redo").click()
+        expect(page.locator("#counter")).to_have_text("2 из 2")
+        expect(page.locator("#marked ins")).to_have_text("По")
+        popup_menu(page)
+        page.locator("#new-btn").click()
+
 
 def new_proposals(page: Page, view: View, capture) -> None:
+    scan(page, view, "На данный момент заказ отправлен не был.")
+    expect(page.locator("#marked ins")).to_have_count(0)
+    expect(page.get_by_role("button", name="Исправить вручную")).to_be_visible()
+
     for source, before, after in [
         ("На данный момент заказ готов.", "На данный момент", "Сейчас"),
         ("В данный момент заказ готов.", "В данный момент", "Сейчас"),

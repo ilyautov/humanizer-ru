@@ -366,6 +366,8 @@ test('Ипотека. Все места в семи группах остают�
 for (const [name, text, expected] of [
   ['Эмодзи', 'Товар\n✅ Доставка\n✅ Оплата\n✅ Есть скидки', ['✅', '✅', '✅']],
   ['Знаки без пробела', 'Товар\n✅Год\n  ✅\uFE0FОплата\n✅\u0301Перевод', ['✅', '✅\uFE0F', '✅\u0301']],
+  ['Модификаторы в списке', 'Товар\n👉🏽Доставка\n👉🏾Оплата\n👉🏼Есть скидки', ['👉🏽', '👉🏾', '👉🏼']],
+  ['Модификаторы в заголовке', 'Фото\n## 👉🏽Доставка\nОкно\n## 👉🏾Оплата\n## 👉Год', ['## 👉🏽', '## 👉🏾', '## 👉']],
   ['Разметка', 'Фото\n## Как проверить статус\nОкно\n## Условия договора', ['## Как', '## Условия']],
   ['Полужирный шрифт', 'Товар\n**Кратко о товаре**\nПродажи\n**Продолжение**\n', ['**Кратко о товаре**', '**Продолжение**']],
 ]) {
@@ -376,6 +378,36 @@ for (const [name, text, expected] of [
     assert.equal(s.text, text);
     assert.ok(s.undo());
     assert.deepEqual(s.groups[0].items.map(item => fragment(s, item)), expected);
+  });
+}
+
+test('Два тире без пробелов сохраняют точные позиции обоих знаков', () => {
+  const s = create('Санкт-Петербург—Москва—Сочи');
+  const dashes = s.report.effective_bans.find(hit => hit.name === 'Длинное тире');
+  assert.deepEqual(s.groups[0].items.map(item => [item.a, item.b]), dashes.positions);
+  assert.deepEqual(s.groups[0].items.map(item => fragment(s, item)), ['—', '—']);
+  assert.ok(s.keep(s.current));
+  assert.equal(s.current.a, s.text.lastIndexOf('—'));
+  assert.equal(s.text, s.original);
+});
+
+for (const op of ['keep', 'accept']) {
+  test(op + '. После вводной между тире выбирается следующий шаг, включая повтор', () => {
+    const s = create('Заказ отправлен. — День. Стоит отметить, что заказ готов. Встреча — завтра. В рамках акции доставка бесплатна.');
+    assert.deepEqual(s.groups.map(g => g.items.length), [2, 1, 1]);
+    assert.ok(s.select(1));
+    assert.equal(s.current.proposal.type, 'intro');
+    assert.ok(s[op](s.current));
+    assert.equal(s.groupIndex, 1);
+    assert.equal(s.current.proposal?.type, 'promo');
+    assert.equal(s.text, op === 'keep' ? s.original : s.original.replace('Стоит отметить, что з', 'З'));
+    assert.ok(s.undo());
+    assert.equal(s.current.proposal?.type, 'intro');
+    assert.ok(s.redo());
+    assert.equal(s.groupIndex, 1);
+    assert.equal(s.current.proposal?.type, 'promo');
+    assert.ok(s[op](s.current));
+    assert.equal(s.current.a, s.text.indexOf('—'));
   });
 }
 
@@ -651,6 +683,24 @@ test('«Сейчас» исключает указание на конкретн
   assert.equal(s.current.proposal?.type, 'now');
   assert.ok(s.accept(s.current));
   assert.equal(s.text, 'Сейчас мы ждём от вас список гостей.');
+});
+
+test('«Сейчас» с кратким сказуемым требует конца предложения', () => {
+  const unsafe = [
+    'На данный момент заказ отправлен не был.',
+    'В данный момент доступ открыт не был.',
+    'В данный момент заказ готов был лишь у меня.',
+    'На данный момент заказ готов будет завтра.',
+    'В данный момент посылка отправлена\nне была.',
+    'На данный момент письмо готово, как мне кажется, не было.',
+  ];
+  assert.deepEqual(unsafe.filter(text => create(text).queue.some(f => f.proposal?.type === 'now')), []);
+  for (const clause of ['заказ готов.', 'доставка завершена! Ждём подтверждения.', 'письмо отправлено', 'мы ждём от вас список гостей.']) {
+    const s = create('На данный момент ' + clause);
+    assert.equal(s.current.proposal?.type, 'now', clause);
+    assert.ok(s.accept(s.current));
+    assert.equal(s.text, 'Сейчас ' + clause);
+  }
 });
 
 test('«Данное решение» с зависимыми словами сохраняет смысл причастия при разных пробелах', () => {

@@ -24,8 +24,10 @@
 
   const priority = {placeholder: 0, wrapper: 1, note: 2, ban: 3, mk: 4};
   const listEmoji = "эмодзи вместо маркеров списка";
+  const heading = "markdown-подзаголовок ##";
+  const dash = "Длинное тире";
   const groupedRules = new Set([
-    "Длинное тире", "markdown-подзаголовок ##", "жирный подзаголовок **…**", listEmoji,
+    dash, heading, "жирный подзаголовок **…**", listEmoji,
   ]);
 
   function groupFindings(queue) {
@@ -133,6 +135,8 @@
     /^(?:заказ|товар|проект|ответ|доступ) (?:готов|доступен|отправлен|открыт)$/u,
     /^(?:доставка|заявка|посылка|работа) (?:готова|доступна|отправлена|завершена)$/u,
     /^(?:письмо|всё) (?:готово|доступно|отправлено)$/u,
+  ];
+  const presentVerbs = [
     /^(?:сервис|сайт|магазин|офис|команда|система|всё) работает$/u,
     /^мы (?:жд[её]м|работаем|готовим|проверяем|обрабатываем|ожидаем)$/u,
     /^я (?:жду|работаю|готовлю|проверяю|обрабатываю|ожидаю)$/u,
@@ -142,7 +146,12 @@
     const prefix = /(?:На|В) $/u.exec(text.slice(0, a));
     if (!prefix || !sentenceStart(text, prefix.index) || /(?:^|\n)\s*\d+\.\s+$/u.test(text.slice(0, prefix.index))) return;
     const clause = /^ момент ([а-яё]+ [а-яё]+)(?=$|\s|[.,!?:;](?:\s|$))/u.exec(text.slice(b));
-    if (clause && currentStates.some(pattern => pattern.test(clause[1]))) {
+    if (!clause) return;
+    // У «заказ готов» за пределами совпадения может быть «был» или «будет».
+    // Краткая форма надёжна только в конце простого предложения.
+    const end = /^(?:[.!?](?:\s|$)|\s*$)/u.test(text.slice(b + clause[0].length));
+    if (presentVerbs.some(pattern => pattern.test(clause[1])) ||
+        (end && currentStates.some(pattern => pattern.test(clause[1])))) {
       return replacement(text, "now", prefix.index, b + " момент".length, "Сейчас");
     }
   }
@@ -186,6 +195,24 @@
   // текста. Для переноса решений сравниваем исходные границы находок.
   const extensions = new WeakMap();
 
+  // Границы подсветки не влияют на диапазон самой операции.
+  function markBounds(text, name, a, b) {
+    if (name === dash) return [a, b];
+    if (groupedRules.has(name)) {
+      // Сканер захватывает перенос и отступ как признак начала строки.
+      while (a < b && /\s/u.test(text[a])) a++;
+      if (name === listEmoji || (name === heading && /\p{Extended_Pictographic}$/u.test(text.slice(a, b)))) {
+        // Учитываем весь модификатор, включая вторую кодовую единицу UTF-16.
+        const marks = /^[\p{M}\p{Emoji_Modifier}]*/u.exec(text.slice(b))[0];
+        return [a, b + marks.length];
+      }
+    } else {
+      while (a > 0 && /[\p{L}\p{M}]/u.test(text[a - 1])) a--;
+    }
+    while (b < text.length && /[\p{L}\p{M}]/u.test(text[b])) b++;
+    return [a, b];
+  }
+
   function collect(text, report) {
     const candidates = report.readiness.map(({kind, start, end, text: name}) =>
       ({kind, a: start, b: end, name, cat: ""}));
@@ -194,19 +221,7 @@
       for (const hit of hits) {
         for (const [start, end] of hit.positions) {
           const proposal = !protectedText[start] && proposalFor(text, kind, start, end);
-          // Сканер может вернуть часть слова. Расширение подсветки не даёт
-          // разрешения изменять это слово или символы рядом с ним.
-          let a = start, b = end;
-          if (kind === "mk" && groupedRules.has(hit.name)) {
-            // Сканер захватывает перенос и отступ как признак начала строки.
-            // В редакторе выделяем сам знак или заголовок.
-            while (a < b && /\s/u.test(text[a])) a++;
-          } else {
-            while (a > 0 && /[\p{L}\p{M}]/u.test(text[a - 1])) a--;
-          }
-          // К эмодзи относятся селектор варианта и диакритика, но не слово за ним.
-          const continuation = hit.name === listEmoji ? /\p{M}/u : /[\p{L}\p{M}]/u;
-          while (b < text.length && continuation.test(text[b])) b++;
+          const [a, b] = markBounds(text, hit.name, start, end);
           const item = {kind, a, b, name: hit.name, cat: kind === "ban" ? "" : hit.category};
           if (proposal) item.proposal = proposal;
           candidates.push(item);
@@ -296,6 +311,15 @@
       restore({...state, ...update});
       return true;
     }
+    function finishStep(update) {
+      // После решения следующий шаг занимает прежнее место в списке групп.
+      // В плоской очереди там может стоять ещё одно вхождение прошлой группы.
+      const i = session.groupIndex;
+      change(update);
+      const next = groups[i] || groups.at(-1);
+      state.index = next ? queue.indexOf(next.items[0]) : -1;
+      return true;
+    }
     function move(from, to) {
       if (!from.length) return false;
       to.push(state);
@@ -333,22 +357,18 @@
         if (!op || op.before === op.after || state.text.slice(op.a, op.b) !== op.before) return false;
         const text = state.text.slice(0, op.a) + op.after + state.text.slice(op.b);
         const kept = state.kept.map(f => shift(f, op)).filter(Boolean);
-        change({text, kept, accepted: state.accepted + 1});
+        finishStep({text, kept, accepted: state.accepted + 1});
         return {a: op.a, b: op.a + op.after.length};
       },
       keep(item) {
         if (!item || item !== session.current) return false;
-        return change({kept: [...state.kept, item]});
+        const update = {kept: [...state.kept, item]};
+        return groups[session.groupIndex].items.length === 1 ? finishStep(update) : change(update);
       },
       keepGroup(group) {
         const i = session.groupIndex;
         if (!group || group !== groups[i] || group.items.length < 2) return false;
-        // Места одной группы могут чередоваться с другими. Новую позицию
-        // считаем в очереди без них, начиная со следующей группы.
-        const next = groups[i + 1] || groups[i - 1];
-        const removed = new Set(group.items);
-        const index = next ? queue.filter(f => !removed.has(f)).indexOf(next.items[0]) : -1;
-        return change({kept: [...state.kept, ...group.items], index});
+        return finishStep({kept: [...state.kept, ...group.items]});
       },
       revisit(item) {
         if (!kept.includes(item)) return false;
