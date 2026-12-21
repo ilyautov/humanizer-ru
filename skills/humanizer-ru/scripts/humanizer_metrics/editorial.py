@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 
+from .context_review import MESSAGES, context_changes
 from .markdown import mask_foreign
 
 # Варианты через косую черту считаем полем, только если все пункты одной
@@ -118,12 +119,15 @@ def review_spans(before: str, after: str) -> list[dict]:
     """Prefer unmatched context when the same cue occurs several times."""
     texts = (before, after)
     masked = tuple(mask_foreign(t) for t in texts)
+    contextual, equivalent = context_changes(texts, masked)
     changed = []
     for kind, pattern in REVIEW_RULES.items():
         groups = []
-        for body in masked:
+        for side, body in enumerate(masked):
             occurrences = []
             for m in re.finditer(pattern, body, re.I):
+                if kind == "отрицание" and side == 1 and m.start() in equivalent:
+                    continue
                 # Bound the excerpt even on long one-line input.
                 left = body[max(0, m.start() - 38):m.start()]
                 right = body[m.end():m.end() + 46]
@@ -139,10 +143,12 @@ def review_spans(before: str, after: str) -> list[dict]:
         changed.append({"kind": kind, "side": ("before", "after")[side],
                         "start": start, "end": end, "text": texts[side][start:end],
                         "before": len(groups[0]), "after": len(groups[1])})
-    return changed
+    return changed + contextual
 
 
 def describe_review(item: dict) -> str:
+    if item["kind"] in MESSAGES:
+        return MESSAGES[item["kind"]].format(text=item["text"])
     side = "исходник" if item["side"] == "before" else "правка"
     return (f"Сверьте фрагмент ({side}) «{item['text']}». "
             f"Изменился маркер «{item['kind']}» ({item['before']} → {item['after']}).")
