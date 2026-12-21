@@ -31,6 +31,40 @@ function choose(s, kind) {
   return s.current;
 }
 
+test('Юридический текст. Сохраняем находки и проверяем факты без предложений переписать документ', () => {
+  for (const text of [
+    'Поставщик не просто принимает заявку, а подтверждает её в течение 2 часов.',
+    'Стоит отметить, что заказ готов.',
+    'Вот вариант письма:\n\nСумма указана в приложении.',
+  ]) {
+    const s = create(text, 'legal');
+    assert.deepEqual(s.report, humanizerScan(text, 'legal'));
+    assert.ok(s.queue.length);
+    assert.ok(!s.queue.some(f => f.proposal));
+    for (const f of s.queue.filter(f => f.kind === 'ban' || f.kind === 'mk')) {
+      assert.match(humanizerHints.hintFor(f.kind, f.cat, f.name, s.genre), /только факты/);
+    }
+    assert.match(humanizerHints.nextLine(humanizerHints.bandOf(s.report), true, s.report), /только факты/);
+  }
+});
+
+test('Подсказки к структуре сохраняют перечень полей и авторский ритм', () => {
+  for (const [text, genre, expected] of [
+    ['- Дата отправки\n- Номер заказа\n- Адрес получателя\n- Имя получателя\n- Способ оплаты\n- Подпись курьера', '', /Сохраните список/],
+    ['Платёж поступил. Сумма верна. Товар собран. Посылка уехала. Срок истёк.', 'fiction', /авторский ритм/],
+  ]) {
+    const s = create(text, genre);
+    assert.equal(s.current.kind, 'struct');
+    assert.match(s.current.hint, expected);
+    assert.equal(humanizerHints.nextLine(humanizerHints.bandOf(s.report), false, s.report), s.current.hint);
+  }
+});
+
+test('В коротком тексте подсказка отделяет маркеры от запретов', () => {
+  const s = create('Новый тариф может повлиять на стоимость 18 заказов.');
+  assert.match(humanizerHints.nextLine(humanizerHints.bandOf(s.report), true, s.report), /только жёсткие запреты/);
+});
+
 test('Поля, служебные реплики, заметки, запреты и маркеры идут в порядке приоритета', () => {
   const s = create('Примечание для редактора:\nВот вариант текста:\nВ рамках акции [Имя] получит скидку. Стоит отметить, что [Дата] уже прошла.');
   assert.deepEqual(kinds(s), ['placeholder', 'placeholder', 'wrapper', 'note', 'ban', 'mk']);

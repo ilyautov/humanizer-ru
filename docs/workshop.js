@@ -124,7 +124,7 @@
         const b = document.createElement('b');
         b.className = s.kind;
         b.textContent = `${H.kindLabel(s.kind)}, ${spanTitle(s)}.`;
-        hint.append(b, document.createTextNode(' ' + H.hintFor(s.kind, s.cat, s.name)));
+        hint.append(b, document.createTextNode(' ' + H.hintFor(s.kind, s.cat, s.name, genre.value)));
         hint.hidden = false;
     }
     el('highlighted-text').addEventListener('click', e => { const m = e.target.closest('mark'); if (m)
@@ -186,7 +186,7 @@
                 li.className = s.kind;
                 const b = document.createElement('b');
                 b.textContent = spanTitle(s) + (n > 1 ? ` ×${n}` : '');
-                li.append(b, document.createTextNode('. ' + H.hintFor(s.kind, s.cat, s.name)));
+                li.append(b, document.createTextNode('. ' + H.hintFor(s.kind, s.cat, s.name, genre.value)));
                 list.append(li);
             }
             if (unique.length > 12) {

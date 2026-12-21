@@ -264,13 +264,16 @@
   }
 
   function collect(text, report) {
+    // Сканер по-прежнему показывает совпадения в юридическом тексте.
+    // Стилевые замены и удаления для него не предлагаем.
+    const legal = report.genre === "legal";
     const candidates = report.readiness.map(({kind, start, end, text: name}) =>
       ({kind, a: start, b: end, name, cat: ""}));
     const protectedText = protectedRanges(text);
     for (const [kind, hits] of [["ban", report.effective_bans], ["mk", report.muted_markers]]) {
       for (const hit of hits) {
         for (const [start, end] of hit.positions) {
-          const proposal = !protectedText[start] && proposalFor(text, kind, start, end);
+          const proposal = !legal && !protectedText[start] && proposalFor(text, kind, start, end);
           const [a, b] = markBounds(text, hit.name, start, end);
           const item = {kind, a, b, name: hit.name, cat: kind === "ban" ? "" : hit.category};
           if (proposal) item.proposal = proposal;
@@ -292,6 +295,7 @@
     for (const item of queue) {
       // Анонс может попасть и в readiness, и в маркеры. Работаем
       // с единственной находкой, оставшейся после проверки пересечений.
+      if (legal) continue;
       let op = item.proposal;
       if (item.a === 0 && (item.kind === "wrapper" || item.kind === "mk")) op ??= openingFor(text);
       else if (item.kind === "wrapper") op = closingFor(text, item.a, item.b);
@@ -313,8 +317,7 @@
       item.b = b;
     }
     for (const {reason} of report.penalties) {
-      const hint = globalThis.humanizerHints.structHint(reason) ||
-        (/^рваная медитативность/.test(reason) && "Соедините соседние короткие фразы, если они выражают одну мысль.");
+      const hint = globalThis.humanizerHints.structHint(reason, report.genre);
       if (hint) queue.push({kind: "struct", name: reason, cat: "", reason, hint});
     }
     return queue;

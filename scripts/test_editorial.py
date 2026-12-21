@@ -16,7 +16,7 @@ from humanizer_metrics.mcp_server import TOOLS, call_tool
 
 def browser(expression, items):
     source = """
-      for (const file of ["scan-rules","scan","facts"]) require("./docs/"+file);
+      for (const file of ["scan-rules","scan","facts","hints"]) require("./docs/"+file);
       const items = JSON.parse(require("fs").readFileSync(0,"utf8"));
       console.log(JSON.stringify(items.map(item => """ + expression + ")));"
     return json.loads(subprocess.check_output(
@@ -24,6 +24,93 @@ def browser(expression, items):
 
 
 class EditorialTests(unittest.TestCase):
+    def test_not_only_hint_preserves_both_actions_and_emphasis(self):
+        # В первом обороте про смену до «но и» 40 символов, во втором 41.
+        # Проверяем совет и для запрета, и для отдельного маркера.
+        texts = [
+            "Команда не только сверила записи в журнале ночной смены, но и оповестила 18 сотрудников.",
+            "Команда не только сверила записи в журнале дневной смены, но и оповестила 18 сотрудников.",
+            "Доставка доступна не только в Москве.",
+        ]
+        results = self.browser_hints(texts)
+        self.assertEqual(set(results[0]), set(results[1]))
+        for text, hints in zip(texts, results, strict=True):
+            with self.subTest(text=text):
+                self.assertTrue(hints)
+                for hint in hints:
+                    self.assertIn("оба действия или факта", hint)
+                    self.assertIn("акцент на второй", hint)
+                    self.assertNotRegex(hint, "оставьте одну|Оставьте Y")
+
+    @staticmethod
+    def browser_hints(texts):
+        return browser("""((r) => [
+            ...r.effective_bans.map(b => humanizerHints.hintFor('ban', '', b.name, r.genre)),
+            ...r.muted_markers.map(m => humanizerHints.hintFor('mk', m.category, m.name, r.genre))
+        ])(humanizerScan(item))""", texts)
+
+    def test_hints_preserve_meaning(self):
+        # Ищем подсказку по результату сканирования, без подстановки имени правила.
+        cases = [
+            ("Команда не просто сверила журнал, а исправила 18 ошибок.", "оба действия"),
+            ("Это не предоплата, это залог в 500 рублей.", "отрицание"),
+            ("Новый тариф может повлиять на стоимость 18 заказов.", "степень уверенности"),
+            ("Система обеспечивает хранение 18 копий.", "уже назван"),
+            ("Без абонентской платы. Без комиссии. Только 500 рублей за подключение.", "оба отрицания"),
+            ("В то время как мы проверяли 18 заявок, курьер забрал документы.", "одновременность"),
+            ("Я рад помочь вам со сборкой шкафа в субботу. Выезд стоит 900 рублей.", "предложение помощи"),
+            ("Клиенты всё чаще выбирают доставку за 300 рублей.", "частоту"),
+            ("С учётом доставки заказ стоит 900 рублей.", "что входит в цену"),
+            ("Ты имеешь право перенести встречу на 2 дня.", "право выбора"),
+            ("Тариф стоит 900 рублей. Могу предложить бесплатную доставку.", "предложение клиенту"),
+            ("Статус заказа №18\n✅ Оплата получена\n❌ Товар отправлен", "статус"),
+            ("Нажмите ⚡, чтобы зарядить фонарь.", "кнопку"),
+            ("Скидка действует 3 дня. Доставка является бесплатной. Упаковка является платной.", "изменение"),
+            ("Курьер привезёт заказ в пятницу. Стоит отметить на карте 2 входа.", "действие"),
+            ("Для возврата денег важно отметить в форме 2 пункта.", "действие"),
+            ("Курьер едет от склада до магазина 18 минут.", "маршрут"),
+            ("В условиях темноты камера работает 6 часов.", "условие"),
+            ("Без воды насос работает 2 минуты.", "буквальный смысл"),
+            ("Данное вчера обещание я выполнил к 18 часам.", "обещание"),
+            ("Здравствуйте, [Имя]! Заказ готов.", "шаблоне"),
+            ("Скачайте отчёт по ссылке https://example.org/?utm_source=chatgpt.com", "ссылки"),
+            ("**Заявки принимаем до пятницы**\nМест осталось мало.", "заголовок"),
+            ("Вариант 1. Для афиши", "назначение"),
+        ]
+        results = self.browser_hints([t for t, _ in cases])
+        for (text, expected), hints in zip(cases, results, strict=True):
+            with self.subTest(text=text):
+                self.assertTrue(hints)
+                # При пересечении на одном месте первым показывают запрет.
+                self.assertIn(expected, hints[0].lower())
+                for hint in hints:
+                    self.assertNotRegex(hint, r"Оставьте вторую часть|Оставьте Y|Удалите целиком|Решите, так это или нет")
+
+    def test_hints_require_sources_for_specifics(self):
+        texts = [
+            "Мы предлагаем индивидуальный подход к обучению.",
+            "Курс поможет расширить границы.",
+            "Сканер открывает новые возможности.",
+            "Мы предлагаем комплексное решение.",
+            "Этот курс поможет раскрыть потенциал.",
+            "Сервис поможет вывести на новый уровень работу отдела.",
+        ]
+        for text, hints in zip(texts, self.browser_hints(texts), strict=True):
+            with self.subTest(text=text):
+                self.assertTrue(hints)
+                for hint in hints:
+                    self.assertIn("исходник", hint.lower())
+
+    def test_hints_do_not_infer_authorship(self):
+        hints, = browser("""[
+            ...Object.values(humanizerHints.HINTS),
+            ...humanizerHints.BAN_HINTS.map(([, hint]) => hint),
+            humanizerHints.GENERIC_BAN, humanizerHints.GENERIC_MK,
+            ...humanizerScan(item).muted_markers.map(m => humanizerHints.hintFor('mk', m.category, m.name))
+        ]""", ["Датчик напоминает о замене фильтра и демонстрирует остаток заряда."])
+        for hint in hints:
+            self.assertNotRegex(hint, r"выда[еёю]т генерацию|нейросеть узнают|[Аа]ртефакт генерации")
+
     def test_review_matrix(self):
         path = ROOT / "eval/review-2026-12-12/cases.json"
         cases = json.loads(path.read_text(encoding="utf-8"))["pairs"]

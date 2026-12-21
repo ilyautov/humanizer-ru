@@ -4,7 +4,7 @@ declare function humanizerScan(text:string,genre:string):ScanReport;
 declare function humanizerIsRussian(text:string):boolean;
 // hints.js: подсказки к находкам, общие с /proverit-tekst-na-neyroset.html и расширением.
 interface Comparison {report:string}
-interface Hints {NOT_RUSSIAN:string;hintFor(kind:string,cat:string,name:string):string;kindLabel(kind:string):string;ruleName(name:string):string;bandOf(r:ScanReport):'good'|'warn'|'bad';nextLine(band:string,hasSpans:boolean,r:ScanReport):string;humanReason(reason:string):string;penaltyCategory(reason:string):string;unmeasuredLine(r:ScanReport):string;compareFacts(before:string,after:string):Comparison;renderComparison(comparison:Comparison):HTMLElement;renderReadiness(container:HTMLElement,r:ScanReport,input:HTMLTextAreaElement):string}
+interface Hints {NOT_RUSSIAN:string;hintFor(kind:string,cat:string,name:string,genre:string):string;kindLabel(kind:string):string;ruleName(name:string):string;bandOf(r:ScanReport):'good'|'warn'|'bad';nextLine(band:string,hasSpans:boolean,r:ScanReport):string;humanReason(reason:string):string;penaltyCategory(reason:string):string;unmeasuredLine(r:ScanReport):string;compareFacts(before:string,after:string):Comparison;renderComparison(comparison:Comparison):HTMLElement;renderReadiness(container:HTMLElement,r:ScanReport,input:HTMLTextAreaElement):string}
 declare const humanizerHints:Hints;
 interface Span {a:number;b:number;kind:'ban'|'mk';cat:string;name:string}
 (() => {
@@ -62,7 +62,7 @@ interface Span {a:number;b:number;kind:'ban'|'mk';cat:string;name:string}
  function showHint(mark:HTMLElement){
   const s=spans[Number(mark.dataset.i)],hint=el('mark-hint');if(!s)return;const pressed=mark.getAttribute('aria-pressed')==='true';
   el('highlighted-text').querySelectorAll('mark[aria-pressed="true"]').forEach(m=>m.setAttribute('aria-pressed','false'));if(pressed){hint.hidden=true;return;}
-  mark.setAttribute('aria-pressed','true');hint.replaceChildren();const b=document.createElement('b');b.className=s.kind;b.textContent=`${H.kindLabel(s.kind)}, ${spanTitle(s)}.`;hint.append(b,document.createTextNode(' '+H.hintFor(s.kind,s.cat,s.name)));hint.hidden=false;
+  mark.setAttribute('aria-pressed','true');hint.replaceChildren();const b=document.createElement('b');b.className=s.kind;b.textContent=`${H.kindLabel(s.kind)}, ${spanTitle(s)}.`;hint.append(b,document.createTextNode(' '+H.hintFor(s.kind,s.cat,s.name,genre.value)));hint.hidden=false;
  }
  el('highlighted-text').addEventListener('click',e=>{const m=(e.target as HTMLElement).closest('mark');if(m)showHint(m as HTMLElement);});
  el('highlighted-text').addEventListener('keydown',e=>{const m=(e.target as HTMLElement).closest('mark') as HTMLElement|null;if(!m)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();showHint(m);}if(e.key==='Escape'){m.setAttribute('aria-pressed','false');el('mark-hint').hidden=true;}});
@@ -82,7 +82,7 @@ interface Span {a:number;b:number;kind:'ban'|'mk';cat:string;name:string}
    el('scan-next').textContent=H.nextLine(bandKey,spans.length>0,r);
    markInteractive(el('highlighted-text'),text,spans);el('mark-hint').hidden=true;el('mark-legend').hidden=!spans.length;
    const list=el('findings');list.replaceChildren();
-   for(const {s,n} of unique.slice(0,12)){const li=document.createElement('li');li.className=s.kind;const b=document.createElement('b');b.textContent=spanTitle(s)+(n>1?` ×${n}`:'');li.append(b,document.createTextNode('. '+H.hintFor(s.kind,s.cat,s.name)));list.append(li);}
+   for(const {s,n} of unique.slice(0,12)){const li=document.createElement('li');li.className=s.kind;const b=document.createElement('b');b.textContent=spanTitle(s)+(n>1?` ×${n}`:'');li.append(b,document.createTextNode('. '+H.hintFor(s.kind,s.cat,s.name,genre.value)));list.append(li);}
    if(unique.length>12){const li=document.createElement('li');li.textContent=`Ещё правил с совпадениями: ${unique.length-12}. Полный список в скопированном отчёте и в полном разборе.`;list.append(li);}
    if(r.penalties.length){for(const p of r.penalties.filter(p=>!/^хард-баны|^маркеры/.test(p.reason))){const li=document.createElement('li');li.textContent=`${H.penaltyCategory(p.reason)}: ${H.humanReason(p.reason)}, ${p.points}.`;list.append(li);}}
    const gap=H.unmeasuredLine(r);

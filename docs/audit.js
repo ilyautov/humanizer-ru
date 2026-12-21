@@ -79,7 +79,7 @@
   const nextLine = H.nextLine;
   const genreNote = () => H.genreNote(genreEl.value, genreLabel(), RULES);
   const unmeasuredLine = H.unmeasuredLine;
-  const hintFor = (s) => H.hintFor(s.cls, s.cat, s.name);
+  const hintFor = (s) => H.hintFor(s.cls, s.cat, s.name, genreEl.value);
   const kindLabel = H.kindLabel;
   const spanTitle = (s) => H.ruleName(s.cls === "ban" ? s.name : `${s.cat}: ${s.name}`);
 
