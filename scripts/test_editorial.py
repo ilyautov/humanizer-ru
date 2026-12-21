@@ -36,10 +36,9 @@ class EditorialTests(unittest.TestCase):
                 self.assertFalse(py['semantic_verified'])
                 self.assertEqual(py['review'], js['review'])
                 if case["meaning_changed"]:
-                    if key != "stage":
-                        self.assertEqual(py['status'], 'review_required')
-                        if key != "name":
-                            self.assertTrue(any(js[k] for k in ("review", "lost", "added", "claimsAdded", "swapped")))
+                    self.assertEqual(py['status'], 'review_required')
+                    if key != "name":
+                        self.assertTrue(any(js[k] for k in ("review", "lost", "added", "claimsAdded", "swapped")))
                 else:
                     self.assertEqual(py["status"], "no_detected_changes")
                     self.assertFalse(any(js[k] for k in ("review", "lost", "added", "claimsAdded", "swapped")))
@@ -77,6 +76,39 @@ class EditorialTests(unittest.TestCase):
                 self.assertEqual(f['status']=="review_required",warn,f)
                 self.assertEqual(any(j[k] for k in ("lost","added","review","claimsAdded","swapped")),warn,j)
                 self.assertEqual(j['review'], f['review'])
+
+    def test_intent_changes(self):
+        rows = [
+            ("Мы планируем открыть офис в мае.", "Мы откроем офис в мае.", "before"),
+            ("Мы откроем офис в мае.", "Открытие запланировано на май.", "after"),
+            ("Открытие планируется в мае.", "Открытие в мае.", "before"),
+            ("Мы планировали переезд.", "Мы переехали.", "before"),
+            ("Мы запланировали переезд.", "Мы переехали.", "before"),
+            ("Мы планируем переезд.", "Мы запланировали переезд.", None),
+            ("Я намерена вернуть деньги.", "Я верну деньги.", "before"),
+            ("Мы планируем открыть офис.", "Мы намерены открыть офис.", None),
+            ("Планируем открыть офис.", "Офис планируем открыть.", None),
+            ("Мы намеренно изменили планировку.", "Мы изменили планировку.", None),
+            ("Планирование завершено.", "Работа завершена.", None),
+            ("Код `планируем`.", "Код `готово`.", None),
+            ("Планируем открыть офис. Планируем нанять водителя.",
+             "Планируем открыть офис. Наймём водителя.", "before"),
+        ]
+        results = browser("humanizerFacts.factsDiff(item[0], item[1])", rows)
+        for (before, after, side), js in zip(rows, results, strict=True):
+            with self.subTest(before=before, after=after):
+                py = diff_facts(before, after).as_dict()
+                self.assertEqual(js["review_spans"], py["review_spans"])
+                self.assertEqual(js["review"], py["review"])
+                hits = py["review_spans"]
+                if side is None:
+                    self.assertFalse(hits)
+                    continue
+                self.assertEqual(py["status"], "review_required")
+                self.assertEqual([(h["kind"], h["side"]) for h in hits], [("намерение", side)])
+                source = before if side == "before" else after
+                self.assertEqual(hits[0]["text"], source.split(". ")[-1].rstrip("."))
+                self.assertIn(hits[0]["text"], py["review"][0])
 
     def test_duration_positions(self):
         prefix = "См. https://example.org и `3 часа`. Срок к "

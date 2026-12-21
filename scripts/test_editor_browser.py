@@ -750,6 +750,10 @@ def comparison_cases(page: Page, view: View, suffix: str, screenshots: Path | No
     compare(page, view, "Запустим проект.")
     check_comparison(page, view, ["если команда согласует бюджет", "маркер «условие»"], warning=True)
 
+    scan(page, view, "Мы планируем открыть офис в мае.")
+    compare(page, view, "Мы открыли офис в мае.")
+    check_comparison(page, view, ["Мы планируем открыть офис в мае", "намерение"], warning=True)
+
 
 def check_readiness(page: Page, view: View, findings: list[str]) -> None:
     block = page.locator(view.readiness)
