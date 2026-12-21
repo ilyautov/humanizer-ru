@@ -754,6 +754,12 @@ def comparison_cases(page: Page, view: View, suffix: str, screenshots: Path | No
     compare(page, view, "Мы открыли офис в мае.")
     check_comparison(page, view, ["Мы планируем открыть офис в мае", "намерение"], warning=True)
 
+    scan(page, view, "С учётом доставки заказ стоит 900 рублей.")
+    compare(page, view, "Заказ стоит 900 рублей.")
+    check_comparison(page, view, ["Сверьте, что входит в цену", "«С учётом доставки»"], warning=True)
+    compare(page, view, "Заказ с доставкой стоит 900 рублей.")
+    check_comparison(page, view, [NO_DIFFERENCES], warning=False)
+
 
 def check_readiness(page: Page, view: View, findings: list[str]) -> None:
     block = page.locator(view.readiness)

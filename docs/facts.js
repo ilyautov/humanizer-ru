@@ -122,18 +122,136 @@
     for (const [x, y] of moved) if (moved.has(y)) pairs.add([x, y].sort().join(" и "));
     return [...pairs].sort();
   }
+  // Парная проверка как в humanizer_metrics/context_review.py. Шаблоны, формы
+  // глаголов и тексты приходят из Python вместе с остальными правилами.
+  const context = globalThis.HUMANIZER_RULES.context_review;
+  const rx = Object.fromEntries(Object.entries(context.patterns).map(([key, source]) =>
+    [key, new RegExp(source, "imu")]));
+  const matches = (body, key) => body.matchAll(new RegExp(rx[key], "gimu"));
+  const priceKinds = ["условия оплаты", "состав цены", "бесплатная услуга"];
+  function priceKey(body) {
+    if (body.length > 800 || Array.from(body).length > 400) return null;
+    const price = rx.price.exec(body);
+    if (!price) return null;
+    let rest = body.replace(rx.price, " ");
+    if (/\d/.test(rest)) return null;
+    for (const key of priceKinds) rest = rest.replace(new RegExp(rx[key], "gimu"), " ");
+    const words = rest.toLowerCase().match(/[а-яё-]+/g) || [];
+    return price[1].replace(/\s/g, "") + ":" + words.filter(w => !["цена", "стоимость", "стоит"].includes(w))
+      .map(w => w.slice(0, 5)).sort().join(" ");
+  }
+  function sentences(body) {
+    const result = [];
+    for (const m of matches(body, "sentence")) {
+      if (m[0].length > 360 || Array.from(m[0]).length > 180 || body[m.index + m[0].length] === "?") continue;
+      const value = m[0].trim();
+      if (!value) continue;
+      const start = m.index + m[0].length - m[0].trimStart().length;
+      result.push({s: value.toLowerCase().replace(/\s+/g, " "), start, end: start + value.length});
+    }
+    return result;
+  }
+  function statuses(body) {
+    const rows = new Map();
+    for (const m of matches(body, "status")) {
+      const key = (m[2] + " " + m[4]).toLowerCase();
+      // Не связываем одинаковые строки из разных заказов.
+      rows.set(key, rows.has(key) ? null : m);
+    }
+    return rows;
+  }
+  function feeNegations(before, after) {
+    const key = m => (m[1] || m[2]).toLowerCase().slice(0, 5);
+    const replaced = new Set(Array.from(matches(before, "условия оплаты"), key));
+    const offsets = new Set();
+    if (!replaced.size) return offsets;
+    for (const m of matches(after, "условия оплаты")) replaced.delete(key(m));
+    for (const m of matches(before, "noCharge")) replaced.delete(key(m));
+    for (const m of matches(after, "noCharge")) {
+      if (replaced.delete(key(m))) {
+        offsets.add(m.index + m[0].toLowerCase().indexOf("не", (m[1] || "").length));
+      }
+    }
+    return offsets;
+  }
+  function contextChanges(texts, [before, after]) {
+    const changes = [], equivalent = feeNegations(before, after);
+    function add(kind, side, start, end) {
+      changes.push({kind, side: side ? "after" : "before", start, end,
+        text: texts[side].slice(start, end), before: 1 - side, after: side});
+    }
+    const price = priceKey(before);
+    if (price && price === priceKey(after)) {
+      for (const kind of priceKinds) {
+        if (kind !== "условия оплаты" && rx.included.test(after)) continue;
+        for (const m of matches(before, kind)) {
+          if (!after.toLowerCase().includes((m[1] || m[2]).toLowerCase().slice(0, 5))) {
+            add(kind, 0, m.index, m.index + m[0].length);
+          }
+        }
+      }
+    }
+    if (before.includes("❌") && before.includes("✅")) {
+      const targets = statuses(after);
+      for (const [key, m] of statuses(before)) {
+        const target = targets.get(key);
+        if (!m || m[1] !== "❌" || m[3] || !target) continue;
+        if (target[3]) {
+          equivalent.add(target.index + target[0].lastIndexOf(target[3]));
+        } else if (target[1] !== "❌") {
+          add("статус", 0, m.index + m[0].indexOf("❌"), m.index + m[0].lastIndexOf(m[4]) + m[4].length);
+        }
+      }
+    }
+    const old = sentences(before), revised = sentences(after);
+    const originals = new Set(old.map(row => row.s)), kept = new Set(revised.map(row => row.s));
+    const transitions = new Map(), actions = new Set();
+    const history = rx.history.test(before);
+    const sortedWords = s => s.trim().split(/\s+/).sort().join(" ");
+    for (const row of revised) {
+      if (originals.has(row.s)) continue;
+      const state = rx.became.exec(row.s);
+      if (state && !history) transitions.set(state[1] + " " + state[2], row);
+      actions.add(sortedWords(row.s));
+    }
+    const trend = rx.trend.test(after);
+    for (const {s, start, end} of old) {
+      if (kept.has(s)) continue;
+      const state = rx.state.exec(s);
+      if (state) {
+        const key = state[1] + " " + state[2], target = transitions.get(key);
+        if (target) {
+          add("изменение состояния", 1, target.start, target.end);
+          transitions.delete(key);
+        }
+      }
+      const right = rx.right.exec(s);
+      if (right && context.commands[right[1]]) {
+        if (context.commands[right[1]].some(form => actions.has(sortedWords(form + " " + right[2])))) {
+          add("право выбора", 0, start, end);
+        }
+      }
+      if (!trend && rx.frequency.test(s)) {
+        const rest = sortedWords(s.replace(rx.frequency, ""));
+        if (rest.includes(" ") && actions.has(rest)) add("частота", 0, start, end);
+      }
+    }
+    return {changes, equivalent};
+  }
   function reviewSpans(before, after) {
     const texts = [before, after];
     const masked = texts.map(globalThis.humanizerScanInternals.maskForeign);
+    const contextual = contextChanges(texts, masked);
     const changes = [];
     for (const [kind, pattern] of Object.entries(globalThis.HUMANIZER_RULES.review)) {
-      const groups = masked.map(body => Array.from(body.matchAll(new RegExp(pattern, "giu")), m => {
+      const groups = masked.map((body, side) => Array.from(body.matchAll(new RegExp(pattern, "giu")), m => {
+        if (kind === "отрицание" && side && contextual.equivalent.has(m.index)) return null;
         const tail = m.index + m[0].length;
         const left = body.slice(Math.max(0, m.index - 38), m.index).split(/[.!?\n]/).pop().trimStart();
         const right = body.slice(tail, tail + 46).split(/[.!?\n]/)[0].trimEnd();
         const start = m.index - left.length, end = tail + right.length;
         return { start, end, snippet: body.slice(start, end) };
-      }));
+      }).filter(Boolean));
       if (groups[0].length === groups[1].length) continue;
       const side = Number(groups[1].length > groups[0].length);
       const other = new Set(groups[1 - side].map(x => x.snippet));
@@ -141,9 +259,11 @@
       changes.push({kind, side: side ? "after" : "before", start, end,
         text: texts[side].slice(start, end), before: groups[0].length, after: groups[1].length});
     }
-    return changes;
+    return changes.concat(contextual.changes);
   }
   function describeReview(item) {
+    const message = context.messages[item.kind];
+    if (message) return message.replace("{text}", () => item.text);
     const side = item.side === "before" ? "исходник" : "правка";
     return "Сверьте фрагмент (" + side + ") «" + item.text + "». Изменился маркер «" +
       item.kind + "» (" + item.before + " → " + item.after + ").";
