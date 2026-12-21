@@ -706,6 +706,30 @@ def take_screenshot(locator: Locator, folder: Path | None, name: str) -> None:
         locator.screenshot(path=folder / f"{name}.png", animations="disabled")
 
 
+def not_only_case(page: Page, view: View) -> None:
+    before = "Команда не только сверила 18 записей, но и оповестила дежурного."
+    scan(page, view, before)
+    expect(page.locator(view.score)).to_have_text("84")
+    if view.popup:
+        hint = page.locator("#todo")
+    else:
+        page.get_by_role("button", name="Не только X, но и Y").click()
+        hint = page.locator("#mark-hint, #audit-hint")
+    expect(hint).to_be_visible()
+    expect(hint).to_contain_text("Сохраните оба действия или факта")
+    expect(hint).to_contain_text("акцент на второй части, оставьте оборот")
+    expect(hint).not_to_contain_text("оставьте одну")
+
+    # В обеих правках сохранилось число 18. Во второй пропало действие.
+    scores = "84 → 100/100" if view.name == "home" else "было 84, стало 100"
+    for after in ("Команда сверила 18 записей и оповестила дежурного.", "Команда сверила 18 записей."):
+        compare(page, view, after)
+        report = check_comparison(page, view, [NO_DIFFERENCES], warning=False)
+        assert scores in report, report
+        diff = page.evaluate("([a, b]) => humanizerFacts.factsDiff(a, b)", [before, after])
+        assert (diff["kept"], diff["total"]) == (1, 1), diff
+
+
 def comparison_cases(page: Page, view: View, suffix: str, screenshots: Path | None) -> None:
     paste_source(page, view, BEFORE)
     facts = compare(page, view, SWAPPED)
@@ -852,6 +876,7 @@ def run_view(browser: Browser, view: View, theme: str, screenshots: Path | None)
             expect(page.locator(view.source)).to_be_in_viewport()
         suffix = f"{view.name}-{theme}"
         comparison_cases(page, view, suffix, screenshots)
+        not_only_case(page, view)
         readiness_cases(page, view, suffix, screenshots)
         assert not errors, errors
 
