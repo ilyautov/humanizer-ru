@@ -832,6 +832,18 @@ def run_view(browser: Browser, view: View, theme: str, screenshots: Path | None)
         page.route("**/*", lambda route: route.continue_()
                    if urlparse(route.request.url).scheme in {"file", "data"} else route.abort())
         load(page, view)
+        if view.name == "home":
+            page.locator('[data-install="browser"]').click()
+            store = page.locator("#install-external")
+            expect(store).to_be_visible()
+            expect(page.locator(".hero-actions a[href^='https://chromewebstore.google.com/']")).to_have_attribute(
+                "href", store.get_attribute("href"))
+            page.locator("#hero-skill").click()
+            expect(page.locator('[data-install="skill"]')).to_have_attribute("aria-pressed", "true")
+            expect(page.locator("#install-command")).to_be_visible()
+            expect(store).to_be_hidden()
+            page.locator(".hero-copy a[href='#audit']").click()
+            expect(page.locator(view.source)).to_be_in_viewport()
         suffix = f"{view.name}-{theme}"
         comparison_cases(page, view, suffix, screenshots)
         readiness_cases(page, view, suffix, screenshots)

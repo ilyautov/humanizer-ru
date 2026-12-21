@@ -10,13 +10,13 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "ru-humanizer"
 version = "3.34.0"
-description = "Сканер следов нейросети в русском тексте: балл чистоты 0-100, 21 жёсткий запрет, 67 признаков, факт-замок. CLI и MCP-сервер проекта humanizer-ru."
+description = "Локальный сканер русского текста для CLI и MCP. Находит штампы, отмечает пустые поля и сравнивает две версии текста."
 readme = "pypi/README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.10"
 authors = [{ name = "Ilya Utov" }]
-keywords = ["russian", "humanizer", "ai-text", "ai-detector", "mcp", "canceljarit", "nlp"]
+keywords = ["russian", "humanizer", "ai-text", "text-editing", "mcp", "canceljarit", "nlp"]
 classifiers = [
   "Development Status :: 5 - Production/Stable",
   "Environment :: Console",

@@ -1,6 +1,6 @@
 {
   "name": "ilyautov-plugins",
-  "description": "Plugins by Ilya Utov: humanizer-ru, a Russian text quality editor | Плагины Ильи Утова: humanizer-ru, редактура русского текста",
+  "description": "Плагины Ильи Утова для редактуры русского текста | Russian editing tools by Ilya Utov",
   "owner": {
     "name": "Ilya Utov",
     "email": "ilyautov@gmail.com"
@@ -10,7 +10,7 @@
       "name": "humanizer-ru",
       "displayName": "Humanizer RU",
       "source": "./",
-      "description": "Russian text quality editor: removes bureaucratese, calques and AI-style clichés without changing facts or the author's voice. 67 patterns, 21 hard bans, 3 modes (edit / audit / targeted fix), deterministic scanner with a 0-100 cleanliness score and a fact-lock. | Редактура русского текста: убирает канцелярит, кальки и нейросетевые штампы, не меняя факты и голос автора. 67 паттернов, 21 жёсткий запрет, 3 режима, сканер с баллом чистоты 0-100 и факт-замок.",
+      "description": "Редактура русского текста для AI-агентов. Убирает штампы и канцелярит, сверяет сроки, суммы и условия с исходником. Можно запросить разбор без правок. | Edit Russian drafts or request a review without rewriting. Cut clichés and bureaucratic phrasing, then compare dates, amounts and conditions with the original.",
       "version": "3.34.0",
       "author": {
         "name": "Ilya Utov",

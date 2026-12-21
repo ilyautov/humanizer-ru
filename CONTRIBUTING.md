@@ -67,12 +67,14 @@ CI гоняет то же самое на каждый PR (`.github/workflows/ci
 .venv/bin/python scripts/bump_release.py --apply vX.Y.Z
 .venv/bin/python scripts/build_release_zip.py --output dist/humanizer-ru.zip .
 .venv/bin/python scripts/install_smoke.py . --zip dist/humanizer-ru.zip
+.venv/bin/python scripts/build_extension.py --zip dist/humanizer-ru-extension.zip
 .venv/bin/python scripts/bump_release.py --check
 ```
 
-Перед публикацией тега проверьте, что `dist/humanizer-ru.zip` приложен к
-GitHub Release. После публикации ссылка
-`releases/latest/download/humanizer-ru.zip` должна отдавать тот же архив.
+К GitHub Release приложите оба архива из `dist/`. Проверьте, что ссылки из
+README ведут на [скилл](https://github.com/ilyautov/humanizer-ru/releases/latest/download/humanizer-ru.zip)
+и [расширение для Chrome](https://github.com/ilyautov/humanizer-ru/releases/latest/download/humanizer-ru-extension.zip).
+Текст для GitHub About хранится в [`.github/about.txt`](.github/about.txt).
 
 После публикации Release (npm, PyPI, реестр MCP и ClawHub публикует CI) сверьте
 живые поверхности одной командой:
