@@ -846,6 +846,48 @@ def readiness_cases(page: Page, view: View, suffix: str, screenshots: Path | Non
     assert after.evaluate("(el) => el.value.slice(el.selectionStart, el.selectionEnd)") == "[Ваше имя]"
 
 
+def hint_cases(page: Page, view: View) -> None:
+    for text, expected in [
+        ("Команда не только сверила записи в журнале ночной смены, но и оповестила 18 сотрудников.", "оба действия или факта"),
+        ("Команда не только сверила записи в журнале дневной смены, но и оповестила 18 сотрудников.", "оба действия или факта"),
+        ("Команда не просто сверила журнал, а исправила 18 ошибок.", "оба действия"),
+        ("Статус заказа №18\n✅ Оплата получена\n❌ Товар отправлен", "статус"),
+        ("Тариф стоит 900 рублей. Могу предложить бесплатную доставку.", "предложение клиенту"),
+    ]:
+        scan(page, view, text)
+        if view.popup:
+            hint = page.locator("#todo")
+            expect(page.locator("#marked del")).to_have_count(0)
+        else:
+            page.locator("#highlighted-text mark, #audit-text-marked mark").last.click()
+            hint = page.locator("#mark-hint, #audit-hint")
+        expect(hint).to_be_visible()
+        expect(hint).to_contain_text(expected)
+        if view.popup:
+            popup_menu(page)
+            assert expected in copy(page, "#prompt")
+            close_tools(page)
+
+    scan(page, view, "Билет стоит 500 рублей.\nПримечание для редактора:\nДобавьте гарантию на весь срок службы.")
+    if view.popup:
+        expect(page.locator("#todo")).to_contain_text("Сверьте пометку с автором")
+        show_details(page, view)
+    expect(page.locator(view.readiness)).to_contain_text("Сверьте пометку с автором")
+    assert "Сверьте пометку с автором" in copy(page, view.copy)
+
+    if view.popup:
+        popup_menu(page)
+    page.locator("#audit-genre" if view.name == "audit" else "#genre").select_option("legal")
+    scan(page, view, "Поставщик не просто принимает заявку, а подтверждает её в течение 2 часов.")
+    if view.popup:
+        expect(page.locator("#todo")).to_contain_text("только факты")
+        popup_menu(page)
+        assert "только факты" in copy(page, "#prompt")
+    else:
+        page.locator("#highlighted-text mark, #audit-text-marked mark").click()
+        expect(page.locator("#mark-hint, #audit-hint")).to_contain_text("только факты")
+
+
 def run_view(browser: Browser, view: View, theme: str, screenshots: Path | None) -> None:
     with browser.new_context(
         viewport={"width": view.width, "height": 840}, color_scheme=theme, reduced_motion="reduce",
@@ -872,6 +914,7 @@ def run_view(browser: Browser, view: View, theme: str, screenshots: Path | None)
         comparison_cases(page, view, suffix, screenshots)
         not_only_case(page, view)
         readiness_cases(page, view, suffix, screenshots)
+        hint_cases(page, view)
         assert not errors, errors
 
     with browser.new_context(viewport={"width": view.width, "height": 840}, color_scheme=theme) as ctx:
