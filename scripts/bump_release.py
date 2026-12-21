@@ -24,8 +24,8 @@ eyebrow), version бампается релизом, а тексты рядом 
     python scripts/bump_release.py --apply v3.15.0  # протащить версию+счётчики
     python scripts/bump_release.py --apply          # только счётчики
 
-Что НЕ автоматизируется (печатается напоминанием при --apply): ZIP-ассет
-humanizer-ru.zip к GitHub Release (на него ведёт README, issue #45), About-поле
+Что НЕ автоматизируется (печатается напоминанием при --apply): архивы
+скилла и расширения в GitHub Release (на них ведёт README), About-поле
 GitHub (gh repo edit), локальная копия ~/.claude/skills, синк маркетплейса в
 Cowork, обложка assets/readme-banner.jpg в Social preview настроек репозитория.
 """
@@ -60,10 +60,7 @@ COUNT_FILES = [
     ".cursor-plugin/plugin.json", ".codex-plugin/plugin.json",
     *AGENT_MANIFESTS,
     "gemini-extension.json",
-    # Бандл DeepSeek Harness: description пакета несёт счётчик паттернов.
-    "package.json",
-    # Пакет PyPI: описание и README пакета несут счётчики банов и признаков.
-    "pyproject.toml", "pypi/README.md",
+    "package.json", "pyproject.toml", "pypi/README.md",
 ]
 
 # Число + существительное, означающее «паттерны каталога». Лукахед не даёт
@@ -309,12 +306,9 @@ def main() -> int:
     print(f"[итог] файлов изменено: {changed}")
     print("[напоминание] npm, PyPI и реестр MCP публикует CI по тегу и релизу"
           " (publish-npm.yml, publish-pypi.yml, publish-registry.yml)."
-          " Руками после релиза: приложить humanizer-ru.zip к"
-          " GitHub Release (python scripts/build_release_zip.py --output"
-          " dist/humanizer-ru.zip .; README ведёт на"
-          " releases/latest/download/humanizer-ru.zip — без ассета ссылка"
-          " ломается), About-поле GitHub (gh repo edit,"
-          " текст = 1-я строка README), локальная копия"
+          " К GitHub Release приложите humanizer-ru.zip и humanizer-ru-extension.zip"
+          " по инструкции в CONTRIBUTING.md. Проверьте About на GitHub"
+          " (текст в .github/about.txt), локальную копию"
           " (cp -R skills/humanizer-ru/. ~/.claude/skills/humanizer-ru/),"
           " синк маркетплейса в Cowork.")
     return 0

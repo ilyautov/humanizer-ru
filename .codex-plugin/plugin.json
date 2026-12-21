@@ -1,7 +1,7 @@
 {
   "name": "humanizer-ru",
   "version": "3.34.0",
-  "description": "Russian text quality editor: removes bureaucratese, calques and AI-style clichés without changing facts or the author's voice. 67 patterns, 21 hard bans, 3 modes (edit / audit / targeted fix), deterministic scanner with a 0-100 cleanliness score and a fact-lock. | Редактура русского текста: убирает канцелярит, кальки и нейросетевые штампы, не меняя факты и голос автора. 67 паттернов, 21 жёсткий запрет, 3 режима, сканер с баллом чистоты 0-100 и факт-замок.",
+  "description": "Помогает очеловечить текст на русском и убрать нейрослоп. Убирает штампы и повторы, сверяет факты и оговорки с исходником. Можно запросить разбор без правок. | Humanize Russian text and cut AI slop. Remove boilerplate and repetition, preserve the author’s voice and compare edits with the original.",
   "author": {
     "name": "Ilya Utov",
     "email": "ilyautov@gmail.com",
@@ -24,8 +24,8 @@
   "skills": "./skills/",
   "interface": {
     "displayName": "Humanizer RU",
-    "shortDescription": "Редактура русского текста без штампов",
-    "longDescription": "Убирает из русского текста канцелярит, кальки и нейросетевые штампы и не трогает факты и голос автора. 67 паттернов каталога, 21 жёсткий запрет, режим аудита без переписывания и детерминированный офлайн-сканер с баллом чистоты 0-100 и факт-замком.",
+    "shortDescription": "Очеловечить русский текст и убрать нейрослоп",
+    "longDescription": "Попросите агента очеловечить текст после нейросети. Он уберёт штампы, повторы и реплики чат-бота, сверит факты и оговорки с исходником. Дайте ему образцы ваших текстов, чтобы сохранить привычную интонацию.",
     "developerName": "Ilya Utov",
     "category": "Writing",
     "capabilities": [
@@ -36,7 +36,7 @@
     "privacyPolicyURL": "https://github.com/ilyautov/humanizer-ru/blob/main/PRIVACY_POLICY.md",
     "termsOfServiceURL": "https://github.com/ilyautov/humanizer-ru/blob/main/TERMS.md",
     "defaultPrompt": [
-      "Убери канцелярит и штампы из этого текста, факты не трогай: ..."
+      "Очеловечь этот текст. Убери нейрослоп и канцелярит, сохрани мой тон и сверь факты с оригиналом."
     ],
     "brandColor": "#7AA7FF",
     "composerIcon": "./assets/icon-512.png",

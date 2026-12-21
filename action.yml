@@ -1,5 +1,5 @@
 name: "humanizer-ru scan"
-description: "Балл чистоты русского текста 0-100 как гейт CI: следы нейросети в Markdown и текстовых файлах"
+description: "Проверяет русский текст в Markdown и текстовых файлах. Завершает шаг CI с ошибкой, если балл стиля ниже порога."
 author: "Ilya Utov"
 branding:
   icon: "edit-3"

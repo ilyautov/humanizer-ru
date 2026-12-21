@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.ilyautov/humanizer-ru",
   "title": "humanizer-ru",
-  "description": "Следы нейросети в русском тексте: балл чистоты 0-100, запреты и маркеры с позициями, факт-замок.",
+  "description": "Находит штампы и пустые поля в русском тексте. Сравнивает суммы, сроки и оговорки в двух версиях.",
   "repository": {
     "url": "https://github.com/ilyautov/humanizer-ru",
     "source": "github"

@@ -246,14 +246,17 @@
         compareReport = [comparison.report, readinessReport, score.textContent].filter(Boolean).join('\n');
     });
     const installs = {
-        skill: { label: 'ОДНА КОМАНДА', title: 'Добавьте скилл своему агенту.', description: 'Установщик предложит доступные агенты и место установки. Нужен Node.js с npx.', command: 'npx skills add ilyautov/humanizer-ru', task: '«Отредактируй этот текст. Убери канцелярит, сохрани факты, оговорки и мой тон».' },
+        skill: { label: 'ОДНА КОМАНДА', title: 'Добавьте скилл своему агенту.', description: 'Установщик предложит доступные агенты и место установки. Нужен Node.js с npx.', command: 'npx skills add ilyautov/humanizer-ru', task: '«Очеловечь этот текст. Убери нейрослоп, сохрани факты, оговорки и мой тон».' },
         claude: { label: 'CLAUDE CODE / PLUGIN', title: 'Установите через marketplace.', description: 'Выполните обе команды внутри Claude Code. Скилл будет доступен в среде агента.', command: '/plugin marketplace add ilyautov/humanizer-ru\n/plugin install humanizer-ru@ilyautov-plugins', task: '«Проверь этот текст: покажи, что мешает читать. Пока ничего не переписывай».' },
         cli: { label: 'PYTHON / CLI + MCP', title: 'Проверка из терминала.', description: 'Для команд нужен uv. Первая проверяет файл; вторая запускает MCP-сервер для подключения из клиента.', command: 'uvx ru-humanizer text.txt\nuvx ru-humanizer mcp', task: 'Для сверки своей правки: uvx ru-humanizer after.txt --before before.txt. Подробности подключения MCP есть в README.' },
-        browser: { label: 'CHROME / РАСШИРЕНИЕ', title: 'Проверяйте текст на странице.', description: 'Установите расширение из Chrome Web Store. Выделите русский текст и выберите проверку в контекстном меню.', command: '', task: 'Расширение показывает балл и найденные обороты. Переписать текст можно вручную или с помощью скилла в агенте.' }
+        browser: { label: 'CHROME / РАСШИРЕНИЕ', title: 'Правьте текст в Chrome.', description: 'Вставьте черновик в расширение или выделите текст на странице и выберите «Проверить на шаблонные обороты».', command: '', task: 'Нажмите на подчёркнутую фразу. Примите замену, впишите свой вариант или оставьте как есть. Правку можно отменить.' }
     };
     let installKey = 'skill';
     document.querySelectorAll('[data-install]').forEach(button => button.addEventListener('click', () => { installKey = button.dataset.install || 'skill'; const item = installs[installKey]; el('install-label').textContent = item.label; el('install-title').textContent = item.title; el('install-description').textContent = item.description; el('install-command').textContent = item.command; el('first-task').textContent = item.task; el('command-box').hidden = !item.command; el('install-external').hidden = Boolean(item.command); document.querySelectorAll('[data-install]').forEach(b => b.setAttribute('aria-pressed', String(b === button))); }));
     el('copy-command').addEventListener('click', () => void copy(installs[installKey].command));
+    el('hero-skill').addEventListener('click', () => {
+        document.querySelector('[data-install="skill"]')?.click();
+    });
     const motion = matchMedia('(prefers-reduced-motion: reduce)'), desktop = matchMedia('(min-width: 761px)');
     let scheduled = false;
     function updateTilt() { scheduled = false; const consoleEl = el('console'); if (motion.matches || !desktop.matches) {

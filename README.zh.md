@@ -2,14 +2,22 @@
 
 > [Русская версия: основная и полная](README.md) · [English](README.en.md)
 
-面向 Claude Code、Cursor、Codex、Gemini CLI 等智能体的开源 Skill：编辑俄语文本，去掉机器腔、公文体和模板套话，同时不改变事实和作者的声音。MIT 许可，无订阅，无 API Key，在你已经在用的智能体里直接运行。
+**Humanizer RU 帮你去掉俄语文本中的「AI 味」，让表达更自然。** 它能删掉 ChatGPT、Claude 等模型生成的套话、重复内容和聊天式前后缀，保留原意和作者的语气。
+
+你可以在 Chrome 中逐条选择修改建议，也可以让 Codex、Claude Code、Cursor 或 DeepSeek Harness 编辑整篇草稿，再对照原文核查事实、条件和承诺。
+
+[安装技能](#一分钟安装) · [使用示例](#怎么用)
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Version](https://img.shields.io/badge/version-3.34.0-blueviolet)](CHANGELOG.md)
 [![Stars](https://img.shields.io/github/stars/ilyautov/humanizer-ru?style=social)](https://github.com/ilyautov/humanizer-ru/stargazers)
 [![skills.sh](https://skills.sh/b/ilyautov/humanizer-ru)](https://skills.sh/ilyautov/humanizer-ru/humanizer-ru)
 
-🧪 **在线试用，无需安装：** [humanizer-ru.aifrontier.tech](https://humanizer-ru.aifrontier.tech/#audit)。粘贴一段俄语，得到 0 到 100 的「干净度」评分和被标出的套话。扫描器在浏览器里运行，文本不会上传。
+> **修改前** «Стоит отметить, что мы планируем открыть офис в мае».
+>
+> **修改后** «Мы планируем открыть офис в мае».
+
+去掉了「值得注意的是」，保留了「我们计划」。如果连「планируем」也删掉，读者可能把计划当成承诺。比较两个版本时，扫描器会提示你复核这句话。
 
 ## 核心原则：删除，不要补写
 
@@ -40,6 +48,8 @@ python3 skills/humanizer-ru/scripts/scan.py текст.txt --genre academic
 python3 skills/humanizer-ru/scripts/scan.py после.txt --before до.txt
 ```
 
+配合 `--before` 使用 `--strict` 时，只要 `facts.status` 为 `review_required`，命令就会返回退出码 2。扫描器会统计「планируем」等表达意图的词出现的次数。即使次数相同，计划的内容也可能已经改变，仍需人工核对。
+
 需要 `razdel` 和 `pymorphy3`。在 macOS（Homebrew）和 Debian/Ubuntu 上，直接 `pip install` 会因 PEP 668 报 `externally-managed-environment`，请改用下面任意一种：
 
 ```
@@ -47,6 +57,10 @@ uvx ru-humanizer текст.txt          # 无需安装，需要 uv
 pipx install ru-humanizer           # 命令 ru-humanizer 进入 PATH
 python3 -m venv ~/.humanizer-ru && ~/.humanizer-ru/bin/pip install razdel pymorphy3
 ```
+
+[在线检查俄语文本](https://humanizer-ru.aifrontier.tech/#audit) · [Chrome 扩展](https://chromewebstore.google.com/detail/iaelpnagdohdahkcahippeadohpgobad) · [下载最新版扩展 ZIP](https://github.com/ilyautov/humanizer-ru/releases/latest/download/humanizer-ru-extension.zip)
+
+检查在浏览器本地运行，文本不会上传。风格评分为 0 到 100 分。未填写的字段和编辑备注会单独列出。Chrome 扩展支持在原文中逐处查看建议、接受或撤销修改。扩展界面为俄语。
 
 ## 一分钟安装
 
@@ -89,7 +103,7 @@ Claude.ai 网页版：下载 [humanizer-ru.zip](https://github.com/ilyautov/huma
 
 ## 数据校准
 
-规则不是凭感觉定的。目录在三个公开语料上校准过，合计 35 158 + 5 759 + 14 763 = 55 680 篇带人机标注的俄语文本（约 5.6 万），包括 GigaChat 和 YandexGPT 的输出。校准脚本和报告在 `eval/` 目录，语料是公开的，数字可以复现：[AINL](eval/AINL-CALIBRATION.md)、[M4](eval/M4-CALIBRATION.md)、[LLMTrace](eval/LLMTRACE-CALIBRATION.md)。
+我们用三个公开语料库检验了这些规则。[AINL-Eval 2025](eval/AINL-CALIBRATION.md) 样本包含 35,158 篇俄语学术摘要。[M4](eval/M4-CALIBRATION.md) 经过语言筛选后留下 5,759 对文本，每对包括一篇人工原文和一篇机器改写稿。[LLMTrace](eval/LLMTRACE-CALIBRATION.md) 样本包含 14,763 篇俄语文本，其中有 GigaChat 和 YandexGPT 的输出。校准脚本和报告见 [eval](eval/README.md)。
 
 ## 它不做什么
 

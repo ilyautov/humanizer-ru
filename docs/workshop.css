@@ -60,8 +60,10 @@
 /* Первый экран для человека без агента: «Проверить текст» первой кнопкой,
    скилл вторым шагом. Блок идёт последним и перекрывает размеры героя выше. */
 .hero h1{font-size:clamp(64px,6.6vw,108px);line-height:.92;max-width:780px}
-.hero-lead{max-width:560px}
+.hero-lead{max-width:min(36vw,560px);text-wrap:balance}
 .hero-note{max-width:560px;line-height:1.6}
+.hero .text-link.hero-note{color:var(--cream);font-size:14px;line-height:1.45;gap:12px;min-height:44px;margin-top:12px;border-color:#ffffff80}
+.hero .text-link.hero-note:hover{color:var(--signal);border-color:currentColor}
 .hero-actions{gap:16px}
 .button.ghost{background:#141b19aa;color:var(--cream);border-color:#ffffff66}
 .button.ghost:hover{border-color:var(--signal);color:var(--signal)}
@@ -104,7 +106,7 @@
 .hero-lead{font-size:14px;line-height:1.6;margin-top:16px;max-width:none}
 .hero-actions{margin-top:22px;gap:10px;flex-direction:column;align-items:stretch}
 .hero-actions .button{font-size:14px;min-height:48px;padding:12px 16px}
-.hero-note{font-size:12px;line-height:1.55;margin-top:14px;max-width:none}
+.hero .text-link.hero-note{max-width:none;font-size:13px;justify-content:space-between;gap:8px}
 .hero-image{position:relative;inset:auto;order:2;height:230px;margin-top:28px;z-index:0}
 .hero-image::after{content:"";position:absolute;inset:0;background:linear-gradient(#151d1a,#151d1a00 35%,#191e1c00 70%,#191e1c)}
 .hero-shade{display:none}
@@ -115,7 +117,7 @@
 .lang-note{font-size:13px}
 }
 @media(max-width:370px){.brand{white-space:nowrap}.header nav>a.nav-check{padding:9px 10px;font-size:12px}}
-@media(min-width:761px) and (max-width:1100px){.hero-lead,.hero-note{max-width:480px}.hero-shade{background:linear-gradient(90deg,#131b1bf5 0,#141c1ae6 40%,#151b19b3 56%,#151b1933 72%,transparent 86%),linear-gradient(0deg,#191e1c 0,transparent 25%,transparent 80%,#121b1955)}}
+@media(min-width:761px) and (max-width:1100px){.hero-lead,.hero-note{max-width:min(46vw,480px)}.hero-shade{background:linear-gradient(90deg,#131b1bf5 0,#141c1ae6 40%,#151b19b3 56%,#151b1933 72%,transparent 86%),linear-gradient(0deg,#191e1c 0,transparent 25%,transparent 80%,#121b1955)}}
 /* fix1: подписи со смыслом не мельче 11px */
 .brand small{font-size:11px;letter-spacing:.9px;margin-top:6px}.console-label>span:not(.lamp){font-size:11px;letter-spacing:.02em}.console-bottom{font-size:11px;letter-spacing:.06em}@media(max-width:760px){.brand small{display:none}.console-label>span:not(.lamp){display:none}}
 
