@@ -2,7 +2,7 @@
   "name": "humanizer-ru",
   "displayName": "Humanizer RU",
   "version": "3.34.0",
-  "description": "Edit Russian drafts or request a review without rewriting. Cut clichés and bureaucratic phrasing, then compare dates, amounts and conditions with the original.",
+  "description": "Humanize Russian text and cut AI slop. Remove boilerplate and repetition, preserve the author’s voice and compare edits with the original.",
   "author": {
     "name": "Ilya Utov",
     "email": "ilyautov@gmail.com"

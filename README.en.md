@@ -2,7 +2,9 @@
 
 > [Русская версия: основная](README.md) · [中文](README.zh.md)
 
-Humanizer RU helps you edit Russian text without losing the author’s voice. Review suggestions one at a time in Chrome, or ask Codex, Claude Code, Cursor or DeepSeek Harness to edit the full draft and check it against the original.
+**Humanizer RU helps you humanize Russian text and cut AI slop.** It removes generic openings, repetition and leftover chatbot replies from drafts by ChatGPT, Claude and other models while keeping the author’s meaning and voice.
+
+Review each suggestion in Chrome, or ask Codex, Claude Code, Cursor or DeepSeek Harness to edit the full draft and compare it with the original.
 
 [Install the skill](#install) · [Check text online](https://humanizer-ru.aifrontier.tech/#audit) · [Chrome extension](#chrome-extension) · [Usage](#usage)
 

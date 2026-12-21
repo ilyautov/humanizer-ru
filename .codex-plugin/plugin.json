@@ -1,7 +1,7 @@
 {
   "name": "humanizer-ru",
   "version": "3.34.0",
-  "description": "Редактура русского текста для AI-агентов. Убирает штампы и канцелярит, сверяет сроки, суммы и условия с исходником. Можно запросить разбор без правок. | Edit Russian drafts or request a review without rewriting. Cut clichés and bureaucratic phrasing, then compare dates, amounts and conditions with the original.",
+  "description": "Помогает очеловечить текст на русском и убрать нейрослоп. Убирает штампы и повторы, сверяет факты и оговорки с исходником. Можно запросить разбор без правок. | Humanize Russian text and cut AI slop. Remove boilerplate and repetition, preserve the author’s voice and compare edits with the original.",
   "author": {
     "name": "Ilya Utov",
     "email": "ilyautov@gmail.com",
@@ -24,8 +24,8 @@
   "skills": "./skills/",
   "interface": {
     "displayName": "Humanizer RU",
-    "shortDescription": "Редактура русского текста и сверка с оригиналом",
-    "longDescription": "Попросите агента убрать канцелярит из письма или разобрать статью без правок. Агент учитывает жанр и голос автора. Локальный сканер отмечает незаполненные поля и помогает сверить суммы, сроки и оговорки с исходником.",
+    "shortDescription": "Очеловечить русский текст и убрать нейрослоп",
+    "longDescription": "Попросите агента очеловечить текст после нейросети. Он уберёт штампы, повторы и реплики чат-бота, сверит факты и оговорки с исходником. Дайте ему образцы ваших текстов, чтобы сохранить привычную интонацию.",
     "developerName": "Ilya Utov",
     "category": "Writing",
     "capabilities": [
@@ -36,7 +36,7 @@
     "privacyPolicyURL": "https://github.com/ilyautov/humanizer-ru/blob/main/PRIVACY_POLICY.md",
     "termsOfServiceURL": "https://github.com/ilyautov/humanizer-ru/blob/main/TERMS.md",
     "defaultPrompt": [
-      "Убери из письма канцелярит. Сохрани мой тон и сверь суммы, сроки и условия с исходником."
+      "Очеловечь этот текст. Убери нейрослоп и канцелярит, сохрани мой тон и сверь факты с оригиналом."
     ],
     "brandColor": "#7AA7FF",
     "composerIcon": "./assets/icon-512.png",

@@ -2,7 +2,9 @@
 
 > [Русская версия: основная и полная](README.md) · [English](README.en.md)
 
-Humanizer RU 是一款开源俄语编辑工具，帮助你精简套话、重复和公文腔，保留作者的语气。你可以在 Chrome 中逐条选择修改建议，也可以让 Codex、Claude Code、Cursor 或 DeepSeek Harness 编辑整篇草稿，再对照原文核查事实、条件和承诺。
+**Humanizer RU 帮你去掉俄语文本中的「AI 味」，让表达更自然。** 它能删掉 ChatGPT、Claude 等模型生成的套话、重复内容和聊天式前后缀，保留原意和作者的语气。
+
+你可以在 Chrome 中逐条选择修改建议，也可以让 Codex、Claude Code、Cursor 或 DeepSeek Harness 编辑整篇草稿，再对照原文核查事实、条件和承诺。
 
 [安装技能](#一分钟安装) · [使用示例](#怎么用)
 

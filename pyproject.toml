@@ -10,7 +10,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "ru-humanizer"
 version = "3.34.0"
-description = "Локальный сканер русского текста для CLI и MCP. Находит штампы, отмечает пустые поля и сравнивает две версии текста."
+description = "Локальный сканер русского текста для CLI и MCP. Подсвечивает признаки нейрослопа, отмечает пустые поля и сравнивает две версии текста."
 readme = "pypi/README.md"
 license = "MIT"
 license-files = ["LICENSE"]

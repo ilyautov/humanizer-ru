@@ -1,7 +1,7 @@
 {
   "name": "humanizer-ru",
   "version": "3.34.0",
-  "description": "Russian editing skill for DeepSeek Harness. Cut clichés and bureaucratic phrasing, review drafts and compare revisions with the bundled scanner.",
+  "description": "Humanize Russian text and remove AI slop in DeepSeek Harness. Edit drafts, preserve the author’s voice and compare revisions with the bundled scanner.",
   "license": "MIT",
   "author": "Ilya Utov",
   "homepage": "https://humanizer-ru.aifrontier.tech/",

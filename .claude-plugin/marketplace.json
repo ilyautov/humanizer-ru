@@ -10,7 +10,7 @@
       "name": "humanizer-ru",
       "displayName": "Humanizer RU",
       "source": "./",
-      "description": "Редактура русского текста для AI-агентов. Убирает штампы и канцелярит, сверяет сроки, суммы и условия с исходником. Можно запросить разбор без правок. | Edit Russian drafts or request a review without rewriting. Cut clichés and bureaucratic phrasing, then compare dates, amounts and conditions with the original.",
+      "description": "Помогает очеловечить текст на русском и убрать нейрослоп. Убирает штампы и повторы, сверяет факты и оговорки с исходником. Можно запросить разбор без правок. | Humanize Russian text and cut AI slop. Remove boilerplate and repetition, preserve the author’s voice and compare edits with the original.",
       "version": "3.34.0",
       "author": {
         "name": "Ilya Utov",
