@@ -55,8 +55,11 @@
     let compareReport = '';
     let toastTimer;
     let scanTimer;
-    let spans = [];
     const H = humanizerHints;
+    const review = humanizerReview.mount(input, genre, el('highlighted-text'), el('mark-hint'), () => {
+        invalidate();
+        scan(false);
+    });
     function toast(message) { el('toast').textContent = message; el('toast').hidden = false; window.clearTimeout(toastTimer); toastTimer = window.setTimeout(() => el('toast').hidden = true, 3500); }
     async function copy(text) { try {
         await navigator.clipboard.writeText(text);
@@ -79,64 +82,6 @@
     genre.addEventListener('change', () => { invalidate(); if (input.value.trim())
         scan(false); });
     afterInput.addEventListener('input', clearComparison);
-    // Края подсветки тянем до границы слова только для показа: счёт не меняется.
-    const wordEnd = (text, b) => { while (b < text.length && /[\p{L}\p{M}]/u.test(text[b]))
-        b++; return b; };
-    function collectSpans(text, r) {
-        const all = [];
-        for (const h of r.effective_bans)
-            for (const [a, b] of h.positions)
-                all.push({ a, b: wordEnd(text, b), kind: 'ban', cat: '', name: h.name });
-        for (const h of r.muted_markers)
-            for (const [a, b] of h.positions)
-                all.push({ a, b: wordEnd(text, b), kind: 'mk', cat: h.category, name: h.name });
-        all.sort((x, y) => x.a - y.a || (x.kind === 'ban' ? -1 : 1));
-        const out = [];
-        let pos = 0;
-        for (const s of all) {
-            if (s.a < pos || s.b > text.length)
-                continue;
-            out.push(s);
-            pos = s.b;
-        }
-        return out;
-    }
-    const spanTitle = (s) => H.ruleName(s.kind === 'ban' ? s.name : `${s.cat}: ${s.name}`);
-    // Подчёркивание нажимается: под текстом появляется правило и что с ним сделать.
-    function markInteractive(target, text, list) {
-        target.replaceChildren();
-        let position = 0;
-        list.forEach((s, i) => { target.append(document.createTextNode(text.slice(position, s.a))); const mark = document.createElement('mark'); mark.className = s.kind; mark.tabIndex = 0; mark.setAttribute('role', 'button'); mark.setAttribute('aria-pressed', 'false'); mark.dataset.i = String(i); mark.setAttribute('aria-label', `${H.kindLabel(s.kind)}: ${spanTitle(s)}`); mark.textContent = text.slice(s.a, s.b); target.append(mark); position = s.b; });
-        target.append(document.createTextNode(text.slice(position)));
-    }
-    function showHint(mark) {
-        const s = spans[Number(mark.dataset.i)], hint = el('mark-hint');
-        if (!s)
-            return;
-        const pressed = mark.getAttribute('aria-pressed') === 'true';
-        el('highlighted-text').querySelectorAll('mark[aria-pressed="true"]').forEach(m => m.setAttribute('aria-pressed', 'false'));
-        if (pressed) {
-            hint.hidden = true;
-            return;
-        }
-        mark.setAttribute('aria-pressed', 'true');
-        hint.replaceChildren();
-        const b = document.createElement('b');
-        b.className = s.kind;
-        b.textContent = `${H.kindLabel(s.kind)}, ${spanTitle(s)}.`;
-        hint.append(b, document.createTextNode(' ' + H.hintFor(s.kind, s.cat, s.name, genre.value)));
-        hint.hidden = false;
-    }
-    el('highlighted-text').addEventListener('click', e => { const m = e.target.closest('mark'); if (m)
-        showHint(m); });
-    el('highlighted-text').addEventListener('keydown', e => { const m = e.target.closest('mark'); if (!m)
-        return; if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        showHint(m);
-    } if (e.key === 'Escape') {
-        m.setAttribute('aria-pressed', 'false');
-        el('mark-hint').hidden = true;
-    } });
     function scan(manual = true) {
         window.clearTimeout(scanTimer);
         const text = input.value;
@@ -156,28 +101,25 @@
             return;
         }
         try {
-            const r = humanizerScan(text, genre.value);
+            const { report: r, spans } = review.render();
             showPanel('result');
             el('scan-score').textContent = String(r.score);
             const readiness = H.renderReadiness(el('workshop-readiness'), r, input);
             const bandKey = H.bandOf(r), band = el('score-band');
             band.textContent = bandKey === 'good' ? 'МАЛО МАРКЕРОВ' : bandKey === 'warn' ? 'ЕСТЬ ЧТО ПОПРАВИТЬ' : 'МНОГО МАРКЕРОВ';
             band.dataset.band = bandKey === 'warn' ? 'mid' : bandKey;
-            spans = collectSpans(text, r);
             const groups = new Map();
             for (const s of spans) {
-                const key = s.kind + '|' + s.cat + '|' + s.name;
+                const key = s.kind + '|' + s.title;
                 const g = groups.get(key);
                 if (g)
                     g.n++;
                 else
                     groups.set(key, { s, n: 1 });
             }
-            const unique = [...groups.values()].sort((x, y) => x.s.kind === y.s.kind ? x.s.a - y.s.a : x.s.kind === 'ban' ? -1 : 1);
-            el('scan-summary').textContent = unique.length ? `Найдено правил с совпадениями: ${unique.length}. Нажмите на подчёркнутое, чтобы увидеть подсказку.` : 'Совпадений с лексическими правилами нет. Прочитайте текст целиком: смысл и польза не измеряются этим баллом.';
+            const unique = [...groups.values()].sort((x, y) => Number(y.s.kind === 'ban') - Number(x.s.kind === 'ban') || x.s.a - y.s.a);
+            el('scan-summary').textContent = unique.length ? `Правок на рассмотрении: ${spans.length}. Выберите фразу в тексте.` : 'Больше нет подсказок по отдельным фразам. Перечитайте текст и проверьте смысл.';
             el('scan-next').textContent = H.nextLine(bandKey, spans.length > 0, r);
-            markInteractive(el('highlighted-text'), text, spans);
-            el('mark-hint').hidden = true;
             el('mark-legend').hidden = !spans.length;
             const list = el('findings');
             list.replaceChildren();
@@ -185,8 +127,8 @@
                 const li = document.createElement('li');
                 li.className = s.kind;
                 const b = document.createElement('b');
-                b.textContent = spanTitle(s) + (n > 1 ? ` ×${n}` : '');
-                li.append(b, document.createTextNode('. ' + H.hintFor(s.kind, s.cat, s.name, genre.value)));
+                b.textContent = s.title + (n > 1 ? ` ×${n}` : '');
+                li.append(b, document.createTextNode('. ' + s.advice));
                 list.append(li);
             }
             if (unique.length > 12) {
@@ -202,7 +144,7 @@
                 }
             }
             const gap = H.unmeasuredLine(r);
-            reportText = `humanizer-ru / жанр: ${genre.selectedOptions[0].textContent}\nБалл стиля: ${r.score}/100\n` + (readiness ? readiness + '\n' : '') + unique.map(({ s, n }) => `${spanTitle(s)}: ${n}`).join('\n') + '\nШтрафы:\n' + r.penalties.map(p => `${H.humanReason(p.reason)}: ${p.points}`).join('\n') + (gap ? '\n' + gap : '') + '\nБалл не определяет авторство и не подтверждает сохранение смысла.';
+            reportText = `humanizer-ru / жанр: ${genre.selectedOptions[0].textContent}\nБалл стиля: ${r.score}/100\n` + (readiness ? readiness + '\n' : '') + unique.map(({ s, n }) => `${s.title}: ${n}`).join('\n') + '\nШтрафы:\n' + r.penalties.map(p => `${H.humanReason(p.reason)}: ${p.points}`).join('\n') + (gap ? '\n' + gap : '') + '\nБалл не определяет авторство и не подтверждает сохранение смысла.';
         }
         catch {
             toast('Сканер не запустился. Обновите страницу или используйте CLI.');
@@ -211,10 +153,10 @@
     el('scan-button').addEventListener('click', () => scan(true));
     input.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter')
         scan(true); });
-    el('load-example').addEventListener('click', () => { input.value = cases[currentCase].before; genre.value = cases[currentCase].genre; invalidate(); scan(true); });
-    el('clear-button').addEventListener('click', () => { input.value = ''; afterInput.value = ''; invalidate(); showPanel('empty'); input.focus(); });
+    el('load-example').addEventListener('click', () => { review.reset(); input.value = cases[currentCase].before; genre.value = cases[currentCase].genre; invalidate(); scan(true); });
+    el('clear-button').addEventListener('click', () => { review.reset(); input.value = ''; afterInput.value = ''; invalidate(); showPanel('empty'); input.focus(); });
     el('copy-report').addEventListener('click', () => { if (reportText)
-        void copy([reportText, compareReport].filter(Boolean).join('\n\n')); });
+        void copy([reportText, review.editReport, compareReport].filter(Boolean).join('\n\n')); });
     // «Полный разбор» открывает тот же текст на странице-инструменте: черновик
     // кладётся в localStorage этого браузера по явному клику, как там же делает «Очистить».
     el('full-review').addEventListener('click', () => { if (!input.value.trim())
@@ -235,7 +177,7 @@
         }
         if (!reportText)
             scan(false);
-        const a = humanizerScan(before, genre.value), b = humanizerScan(after, genre.value);
+        const a = review.score(before), b = review.score(after);
         const comparison = H.compareFacts(before, after);
         const score = document.createElement('p');
         score.textContent = `Балл стиля: ${a.score} → ${b.score}/100.`;
@@ -246,7 +188,7 @@
         compareReport = [comparison.report, readinessReport, score.textContent].filter(Boolean).join('\n');
     });
     const installs = {
-        skill: { label: 'ОДНА КОМАНДА', title: 'Добавьте скилл своему агенту.', description: 'Установщик предложит доступные агенты и место установки. Нужен Node.js с npx.', command: 'npx skills add ilyautov/humanizer-ru', task: '«Очеловечь этот текст. Убери нейрослоп, сохрани факты, оговорки и мой тон».' },
+        skill: { label: 'ОДНА КОМАНДА', title: 'Добавьте скилл своему агенту.', description: 'Установщик предложит доступные агенты и место установки. Нужен Node.js с npx.', command: 'npx skills add ilyautov/humanizer-ru', task: '«Напиши по моим заметкам письмо клиенту в моём стиле. Сверь сроки и условия с заметками».' },
         claude: { label: 'CLAUDE CODE / PLUGIN', title: 'Установите через marketplace.', description: 'Выполните обе команды внутри Claude Code. Скилл будет доступен в среде агента.', command: '/plugin marketplace add ilyautov/humanizer-ru\n/plugin install humanizer-ru@ilyautov-plugins', task: '«Проверь этот текст: покажи, что мешает читать. Пока ничего не переписывай».' },
         cli: { label: 'PYTHON / CLI + MCP', title: 'Проверка из терминала.', description: 'Для команд нужен uv. Первая проверяет файл; вторая запускает MCP-сервер для подключения из клиента.', command: 'uvx ru-humanizer text.txt\nuvx ru-humanizer mcp', task: 'Для сверки своей правки: uvx ru-humanizer after.txt --before before.txt. Подробности подключения MCP есть в README.' },
         browser: { label: 'CHROME / РАСШИРЕНИЕ', title: 'Правьте текст в Chrome.', description: 'Вставьте черновик в расширение или выделите текст на странице и выберите «Проверить на шаблонные обороты».', command: '', task: 'Нажмите на подчёркнутую фразу. Примите замену, впишите свой вариант или оставьте как есть. Правку можно отменить.' }

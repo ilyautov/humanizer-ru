@@ -1,0 +1,71 @@
+/* Одни и те же элементы на бумажном листе главной и на тёмной странице разбора. */
+#author-tools, #review-history, #mark-hint, #audit-hint {
+  --hr-line: #88847270;
+  --hr-action: #943c2b;
+  --hr-good: #245a40;
+  --hr-field: #fffbf0;
+  font: 14px/1.55 Onest, sans-serif;
+  overflow-wrap: anywhere;
+}
+#audit .audit-controls ~ #author-tools, #audit .audit-controls ~ #review-history, #audit-hint {
+  --hr-line: #dfd4b954;
+  --hr-action: #ae4938;
+  --hr-good: #b7db97;
+  --hr-field: #141b18;
+}
+#author-tools, #review-history { margin-top: 16px; }
+#author-tools details { border-top: 1px solid var(--hr-line); padding: 0; }
+#author-tools summary { cursor: pointer; font-size: 15px; padding: 11px 0; font-weight: 650; }
+#author-tools summary span { font-size: 12px; margin-left: 8px; font-weight: 450; }
+#author-tools details[open] { padding-bottom: 16px; }
+#author-tools p, #review-history p, .hr-advice, .hr-manual { font: inherit; margin: 8px 0; color: inherit; }
+#author-tools p:empty, #review-history p:empty, .hr-manual + p:empty { display: none; }
+#profile-fields { display: grid; gap: 10px; }
+#profile-fields label, .hr-manual label { font-weight: 600; display: block; min-width: 0; }
+#author-tools textarea, .hr-manual textarea {
+  box-sizing: border-box; width: 100%; max-width: 100%; min-height: 0; height: auto;
+  padding: 8px 10px; margin: 4px 0 0; background: var(--hr-field); color: inherit;
+  border: 1px solid var(--hr-line); border-radius: 3px; font: 15px/1.45 Onest, sans-serif; resize: vertical;
+}
+#author-tools textarea::placeholder { color: inherit; opacity: .62; }
+#author-tools #brief-output { height: 180px; }
+.hr-buttons, .hr-step { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.hr-buttons[hidden], #author-tools [hidden], .hr-manual[hidden] { display: none; }
+.hr-buttons button {
+  background: transparent; border: 1px solid var(--hr-line); color: inherit; padding: 8px 11px;
+  font: 550 13px/1.4 Onest, sans-serif; cursor: pointer; border-radius: 3px; min-height: 36px;
+}
+.hr-buttons button.hr-primary { background: var(--hr-action); border-color: transparent; color: #fffaf3; }
+.hr-buttons button:disabled { opacity: .5; cursor: default; }
+.hr-buttons button:hover:not(:disabled) { border-color: currentColor; box-shadow: inset 0 0 0 1px currentColor; }
+.hr-buttons button:focus-visible, #author-tools summary:focus-visible, #author-tools textarea:focus-visible,
+.hr-manual textarea:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.hr-step { justify-content: space-between; }
+.hr-step b { font-weight: 650; }
+.hr-step span { font: 12px var(--mono); }
+.hr-step button { padding: 3px 8px; font-size: 16px; }
+.hr-preview { padding: 10px 0; border-top: 1px solid var(--hr-line); font: 17px/1.45 Georgia, serif; white-space: pre-wrap; }
+.hr-preview del { text-decoration-color: #bc5d48; }
+.hr-preview ins { color: var(--hr-good); text-decoration: none; font-weight: bold; }
+#edit-count { font-size: 12px; }
+#edit-check .comparison-facts { color: inherit; background: #b64e3c13; padding: 10px; margin: 12px 0; }
+#edit-check .comparison-facts h3 { font: 650 15px/1.4 Onest, sans-serif; color: inherit; }
+#edit-check .comparison-facts ul { padding-left: 18px; color: inherit; }
+#edit-check .comparison-facts p { color: inherit; font-size: 13px; }
+#mark-hint:focus, #audit-hint:focus { outline-offset: 3px; }
+#highlighted-text, #audit-text-marked { max-height: 380px; overflow: auto; overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  #author-tools textarea, .hr-manual textarea { font-size: 16px; }
+  .hr-buttons button { min-height: 40px; }
+}
+#author-tools summary { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; justify-content: flex-start; list-style: none; }
+#author-tools summary::after { content: "+"; margin-left: auto; font: 18px/1 var(--mono); }
+#author-tools [open] summary::after { content: "−"; }
+#author-tools summary #profile-badge { transform: none; }
+#author-tools summary #profile-badge:empty { display: none; }
+#brief-format {
+  box-sizing: border-box; width: 100%; display: block; color: inherit; background: var(--hr-field);
+  border: 1px solid var(--hr-line); padding: 9px 10px; border-radius: 3px; margin: 6px 0 12px;
+  font: 16px/1.4 Onest, sans-serif;
+}
+#brief-format::placeholder { color: inherit; opacity: .65; }

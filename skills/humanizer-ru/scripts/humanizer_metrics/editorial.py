@@ -148,7 +148,10 @@ def review_spans(before: str, after: str) -> list[dict]:
 
 def describe_review(item: dict) -> str:
     if item["kind"] in MESSAGES:
-        return MESSAGES[item["kind"]].format(text=item["text"])
+        message = MESSAGES[item["kind"]].format(text=item["text"])
+        if "original" in item:
+            message += f' В исходнике «{item["original"]}». В правке «{item["text"]}».'
+        return message
     side = "исходник" if item["side"] == "before" else "правка"
     return (f"Сверьте фрагмент ({side}) «{item['text']}». "
             f"Изменился маркер «{item['kind']}» ({item['before']} → {item['after']}).")

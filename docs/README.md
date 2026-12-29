@@ -34,10 +34,12 @@
 - `scan.js`: движок сканера (порт `humanizer_metrics`), `humanizerScan()` и `humanizerIsRussian()`. Паритет с Python: `scripts/test_web_parity.py`.
 - `facts.js`: браузерный факт-замок для сравнения «было и стало».
 - `hints.js`: подсказки к находкам, причины штрафов, строка «что дальше». Общий модуль для главной, страницы-инструмента и расширения.
-- `audit.js`: интерфейс страницы-инструмента.
+- `audit.js` управляет страницей полного разбора.
+- `editor.js` ведёт очередь и историю правок на обеих страницах и в расширении. `review.js` и `review.css` отвечают за выбор правок на сайте.
+- `profile.js` хранит явно сохранённый профиль в `humanizer-ru:profile:v1`, разбирает и выгружает [формат для агента](../skills/humanizer-ru/references/profile.md). Голос передаётся вместе с заданием по явному действию пользователя. Словарь и исключения также применяются к подсказкам на сайте.
 - `workshop.ts`: интерфейс главной, исходник. `workshop.js` собирается из него `tsc` по `tsconfig.json`; паритет проверяет `scripts/check_workshop_build.py` в CI.
 
-Расширение Chrome в `extension/` везёт копии `scan.js`, `scan-rules.js`, `facts.js`, `hints.js` в `extension/vendor/`; их кладёт и сверяет `scripts/build_extension.py`.
+Расширение Chrome в `extension/` везёт копии `scan.js`, `scan-rules.js`, `facts.js`, `hints.js`, `editor.js` в `extension/vendor/`; их кладёт и сверяет `scripts/build_extension.py`.
 
 ## Стили и шрифты
 

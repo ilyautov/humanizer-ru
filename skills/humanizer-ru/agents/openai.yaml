@@ -1,5 +1,6 @@
 interface:
   display_name: "Humanizer RU"
   short_description: "Очеловечить русский текст и убрать нейрослоп"
+  default_prompt: "Используй $humanizer-ru для правки моего текста. Сохрани мой голос, сверь факты и условия с оригиналом."
 policy:
   allow_implicit_invocation: true

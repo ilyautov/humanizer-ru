@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Проверить текст на нейросеть онлайн: следы ИИ в русском тексте</title>
-<meta name="description" content="Проверить текст на нейросеть онлайн и бесплатно, без регистрации. Балл стиля 0-100 и подчёркнутые обороты, которые выдают ИИ, с подсказкой к каждому. Это не детектор авторства. Считается в браузере, текст никуда не отправляется.">
+<meta name="description" content="Проверьте русский текст после ИИ, примите или отклоните правки и сверьте цены, сроки и обещания с исходником. Бесплатно, прямо в браузере.">
 <meta name="keywords" content="проверить текст на нейросеть, проверить текст на нейросеть онлайн, проверка текста на ии, проверить текст на использование нейросети, шаблонные обороты нейросети, канцелярит онлайн">
 <link rel="canonical" href="https://humanizer-ru.aifrontier.tech/proverit-tekst-na-neyroset.html">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Проверить текст на нейросеть онлайн: следы ИИ в русском тексте">
-<meta property="og:description" content="Вставьте русский текст и получите балл стиля 0-100 с подчёркнутыми оборотами. Бесплатно, без регистрации, прямо в браузере.">
+<meta property="og:description" content="Уберите штампы и сохраните свой голос. Выбирайте правки по одной, настройте словарь и сравните две версии текста в браузере.">
 <meta property="og:url" content="https://humanizer-ru.aifrontier.tech/proverit-tekst-na-neyroset.html">
 <meta property="og:locale" content="ru_RU">
 <meta property="og:image" content="https://humanizer-ru.aifrontier.tech/assets/social-preview.jpg">
@@ -71,6 +71,7 @@
   ]
 }
 </script>
+<link rel="stylesheet" href="review.css">
 </head>
 <body>
 
@@ -107,7 +108,7 @@
   <section class="hero" id="audit" aria-labelledby="tool-title">
     <div class="hero-copy">
       <h1 id="tool-title">Проверить текст на нейросеть</h1>
-      <p class="lede">Это не детектор авторства: проверка не скажет, кто написал текст. Она находит и измеряет обороты, которые выдают генерацию. Вставьте русский текст и получите балл стиля от 0 до 100, подчёркнутые места и подсказку к каждому. Бесплатно, без регистрации и лимитов. Считается в браузере, текст никуда не отправляется.</p>
+      <p class="lede">Humanizer RU находит штампы, предлагает точечные правки и сверяет факты в двух версиях. Вы можете оставить свой оборот или добавить его в исключения. Балл стиля не определяет авторство.</p>
     </div>
 
         <div class="audit-examples" role="group" aria-label="Готовые примеры">
@@ -132,8 +133,10 @@
           <button type="button" class="audit-clear" id="audit-clear">Очистить</button>
           <button type="button" class="cta audit-run" id="audit-run">Проверить</button>
         </div>
+        <div id="review-history" hidden></div>
+        <div id="author-tools"></div>
         <p class="audit-source" id="audit-source" hidden></p>
-        <p class="audit-privacy">Считается в браузере, текст никуда не отправляется. Черновик остаётся в памяти этого браузера до кнопки «Очистить».</p>
+        <p class="audit-privacy">Проверка идёт в браузере. «Очистить» удаляет черновик. Сохранённый профиль можно удалить отдельно.</p>
         <div class="audit-compare-row">
           <button type="button" class="audit-compare-toggle" id="audit-compare-toggle" aria-expanded="false" aria-controls="audit-compare">Сравнить с правкой</button>
           <span class="audit-compare-hint">Вставьте отредактированную версию, чтобы сравнить балл стиля и распознанные значения.</span>
@@ -153,7 +156,7 @@
         <span class="legend-note">нажмите на оборот: правило и что с ним делать; код и цитаты не считаются</span>
       </div>
       <div class="audit-text-marked" id="audit-text-marked"></div>
-      <p class="audit-hint" id="audit-hint" hidden></p>
+      <div class="audit-hint" id="audit-hint" tabindex="-1" hidden></div>
     </div>
 
     <div class="audit-next" id="audit-next" hidden>
@@ -161,7 +164,7 @@
       <div class="next-grid">
         <div>
           <h3>Править самому</h3>
-          <p>Начните с красного: уберите оборот или скажите то же конкретно. Потом жёлтое. Список замен по каждому признаку в статье <a href="kak-ubrat-sledy-neyroseti.html">Как убрать ИИ из текста</a>.</p>
+          <p>Выберите фразу, примите правку, впишите свой вариант или оставьте как есть. Список замен по каждому признаку в статье <a href="kak-ubrat-sledy-neyroseti.html">Как убрать ИИ из текста</a>.</p>
         </div>
         <div>
           <h3>Проверять в браузере</h3>
@@ -169,7 +172,7 @@
         </div>
         <div>
           <h3>Отдать агенту</h3>
-          <p>Скилл правит текст в Claude Code, Cursor, Codex и других агентах, сверяет числа и имена до и после и показывает «было N, стало M». <a href="index.html#install">Одна команда установки</a>.</p>
+          <p>Скилл помогает агенту писать по заметкам в вашем стиле и сверять адреса, цены, условия и обещания с исходником. <a href="index.html#install">Одна команда установки</a>.</p>
         </div>
       </div>
       <p class="audit-note">В браузере считаются запреты, маркеры, ритм и структура. Номинальность (сущ./глаг.) добавляет только scan.py в комплекте скилла, поэтому его балл бывает ниже на несколько пунктов. Балл это повод для правки, а не вердикт об авторстве.</p>
@@ -183,7 +186,7 @@
     <li><strong>60-84</strong><span>Точечная правка. Текст живой, но два-три оборота тянут его в машинную сторону. Смотрите подчёркнутое красным, начинайте оттуда.</span></li>
     <li><strong>Ниже 60</strong><span>Рерайт. Правкой отдельных слов не спасти: сломаны ритм и голос, а не лексика. Проще переписать абзац целиком.</span></li>
   </ul>
-  <p>Правила откалиброваны на 55 тысячах размеченных русских текстов, отчёты и команды воспроизведения лежат <a href="https://github.com/ilyautov/humanizer-ru/tree/main/eval">в репозитории</a>. Тот же движок работает в скилле для агентов и в расширении Chrome, поэтому балл на сайте и в терминале сходится.</p>
+  <p>Правила откалиброваны на 55 тысячах размеченных русских текстов, отчёты и команды воспроизведения лежат <a href="https://github.com/ilyautov/humanizer-ru/tree/main/eval">в репозитории</a>. Ваши исключения снимают на сайте штрафы за выбранные обороты. Команда «Оставить» пропускает одно место без изменения балла. Словарь предлагает замены без штрафа. Расширение и сканер в терминале не читают настройки браузера.</p>
 
   <h2>Выберите жанр, иначе научный текст утонет</h2>
   <p>Это главная ошибка при проверке. В научной статье «является» и длинное тире это норма регистра, а не след машины: замер по корпусу из 35 158 русских научных аннотаций показал, что без жанровой поправки строгие правила срабатывают на человеческих текстах даже чаще, чем на машинных. То же с новостями и энциклопедией. Список жанров стоит прямо над полем ввода, и он снимает ровно те маркеры, которые в этом регистре законны.</p>
@@ -229,7 +232,7 @@
       </div>
     </div>
     <div class="foot-bottom">
-      <ul class="foot-meta"><li>humanizer-ru</li><li>v3.34</li><li>MIT</li></ul>
+      <ul class="foot-meta"><li>humanizer-ru</li><li>v3.35</li><li>MIT</li></ul>
       <a class="foot-cta" href="https://github.com/ilyautov/humanizer-ru">Поставить звезду на GitHub →</a>
     </div>
   </div>
@@ -239,6 +242,10 @@
 <script src="scan.js" defer></script>
 <script src="facts.js" defer></script>
 <script src="hints.js" defer></script>
+<script src="editor.js" defer></script>
+<script src="profile.js" defer></script>
+<script src="review.js" defer></script>
+
 <script src="audit.js" defer></script>
 </body>
 </html>

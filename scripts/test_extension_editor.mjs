@@ -4,7 +4,7 @@ import test from 'node:test';
 import '../extension/vendor/scan-rules.js';
 import '../extension/vendor/scan.js';
 import '../extension/vendor/hints.js';
-import '../extension/editor.js';
+import '../extension/vendor/editor.js';
 
 test('Сдвиг после имени и отказ от одной из двух фраз', () => {
   const s = humanizerEditor.create('Привет, [Имя]! В рамках акции доставка бесплатная. В рамках акции привезём заказ.', '');

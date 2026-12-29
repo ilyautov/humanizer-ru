@@ -16,6 +16,15 @@
   // hints.js: те же тексты на главной и в расширении.
   const H = globalThis.humanizerHints;
 
+  const review = humanizerReview.mount(textEl, genreEl, markedEl, hintEl, changed => {
+    if (changed) {
+      draftIsExample = false;
+      sourceEl.hidden = true;
+      updateCount();
+      saveDraft();
+    }
+    run();
+  });
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   // У каждого примера свой жанр: справочный текст проверяется как новости,
@@ -79,10 +88,6 @@
   const nextLine = H.nextLine;
   const genreNote = () => H.genreNote(genreEl.value, genreLabel(), RULES);
   const unmeasuredLine = H.unmeasuredLine;
-  const hintFor = (s) => H.hintFor(s.cls, s.cat, s.name, genreEl.value);
-  const kindLabel = H.kindLabel;
-  const spanTitle = (s) => H.ruleName(s.cls === "ban" ? s.name : `${s.cat}: ${s.name}`);
-
   // --- Результат -------------------------------------------------------------
   function animateNumber(el, target) {
     if (reduceMotion || document.hidden) { el.textContent = target; return; }
@@ -147,7 +152,7 @@
     requestAnimationFrame(() => { const f = resultEl.querySelector(".score-fill"); if (f) f.style.transform = `scaleX(${r.score / 100})`; });
 
     const found = new Map();
-    for (const s of spans) { const k = `${kindLabel(s.cls)} · ${spanTitle(s)}`; found.set(k, (found.get(k) || 0) + 1); }
+    for (const s of spans) { const k = `${s.label} · ${s.title}`; found.set(k, (found.get(k) || 0) + 1); }
     lastReport = [
       `humanizer-ru: балл стиля ${r.score}/100, ${bandText}`,
       `жанр: ${genreLabel()} · ${num(r.words, "слово", "слова", "слов")} · ${facts}`,
@@ -160,58 +165,12 @@
       if (timer !== null) run();
       const btn = $("audit-copy");
       if (!btn) return;
-      const report = [lastReport, lastCompareReport, "https://humanizer-ru.aifrontier.tech/"].filter(Boolean).join("\n");
+      const report = [lastReport, review.editReport, lastCompareReport, "https://humanizer-ru.aifrontier.tech/"].filter(Boolean).join("\n");
       try { await navigator.clipboard.writeText(report); btn.textContent = "Скопировано"; }
       catch (e) { btn.textContent = "Выделите и скопируйте"; }
       setTimeout(() => { btn.textContent = "Скопировать отчёт"; }, 1800);
     });
   }
-
-  // Конец подсветки тянем до границы слова только для показа: «ключев|ым»
-  // режет слово и выглядит ошибкой. Счёт при этом не меняется.
-  const wordEnd = (text, b) => { while (b < text.length && /[\p{L}\p{M}]/u.test(text[b])) b++; return b; };
-  function collectSpans(text, r) {
-    const spans = [];
-    for (const h of r.effective_bans) for (const [a, b] of h.positions) spans.push({ a, b: wordEnd(text, b), cls: "ban", cat: "", name: h.name });
-    for (const h of r.muted_markers) for (const [a, b] of h.positions) spans.push({ a, b: wordEnd(text, b), cls: "mk", cat: h.category, name: h.name });
-    spans.sort((x, y) => x.a - y.a || (x.cls === "ban" ? -1 : 1));
-    const out = []; let pos = 0;
-    for (const s of spans) { if (s.a < pos) continue; out.push(s); pos = s.b; } // перекрытие: первый победил
-    return out;
-  }
-
-  let lastSpans = [];
-  function renderMarked(text, spans, showText) {
-    if (hintEl) hintEl.hidden = true;
-    lastSpans = spans;
-    if (!showText) { markedWrap.hidden = true; markedEl.innerHTML = ""; return; }
-    let out = "", pos = 0;
-    spans.forEach((s, i) => {
-      out += esc(text.slice(pos, s.a));
-      out += `<mark class="${s.cls}" tabindex="0" role="button" aria-pressed="false" data-i="${i}" aria-label="${esc(kindLabel(s.cls))}: ${esc(spanTitle(s))}">${esc(text.slice(s.a, s.b))}</mark>`;
-      pos = s.b;
-    });
-    out += esc(text.slice(pos));
-    markedEl.innerHTML = out;
-    markedWrap.hidden = false;
-  }
-  function showHint(mark) {
-    const s = lastSpans[+mark.dataset.i];
-    if (!s || !hintEl) return;
-    const pressed = mark.getAttribute("aria-pressed") === "true";
-    markedEl.querySelectorAll('mark[aria-pressed="true"]').forEach((m) => m.setAttribute("aria-pressed", "false"));
-    if (pressed) { hintEl.hidden = true; return; }
-    mark.setAttribute("aria-pressed", "true");
-    hintEl.innerHTML = `<b class="${s.cls}">${esc(kindLabel(s.cls))}, ${esc(spanTitle(s))}.</b> ${esc(hintFor(s))}`;
-    hintEl.hidden = false;
-  }
-  markedEl.addEventListener("click", (ev) => { const m = ev.target.closest("mark"); if (m) showHint(m); });
-  markedEl.addEventListener("keydown", (ev) => {
-    const m = ev.target.closest("mark");
-    if (!m) return;
-    if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); showHint(m); }
-    if (ev.key === "Escape") { m.setAttribute("aria-pressed", "false"); if (hintEl) hintEl.hidden = true; }
-  });
 
   // --- Сравнение «было и стало» ------------------------------------------------
   function openCompare() {
@@ -233,7 +192,7 @@
     lastCompareReport = "";
     if (!after.trim()) { cmpOut.hidden = true; cmpOut.innerHTML = ""; return; }
     if (!globalThis.humanizerIsRussian(after)) { cmpOut.hidden = false; cmpOut.innerHTML = `<p class="audit-lang">${esc(H.NOT_RUSSIAN)}</p>`; return; }
-    const rAfter = globalThis.humanizerScan(after, genreEl.value || null);
+    const rAfter = review.score(after);
     const d = rAfter.score - rBefore.score;
     const delta = d > 0 ? `+${d}` : String(d);
     const comparison = H.compareFacts(before, after);
@@ -319,10 +278,9 @@
     if (!text.trim()) { showEmpty("Без текста проверять нечего: вставьте абзац или возьмите пример."); return; }
     // Не русский текст: балла нет совсем, иначе английский абзац получил бы 100.
     if (!globalThis.humanizerIsRussian(text)) { showNotRussian(); return; }
-    const r = globalThis.humanizerScan(text, genreEl.value || null);
-    const spans = collectSpans(text, r);
+    const {report: r, spans} = review.render();
     renderResult(r, spans);
-    renderMarked(text, spans, spans.length > 0 || r.penalties.length > 0);
+    markedWrap.hidden = !spans.length && !r.penalties.length;
     renderCompare(text, r);
     nextEl.hidden = false;
   }
@@ -344,6 +302,7 @@
     else { closeCompare(); saveDraft(); }
   });
   if (clearBtn) clearBtn.addEventListener("click", () => {
+    review.reset();
     textEl.value = ""; if (afterEl) afterEl.value = "";
     draftIsExample = false; saveDraft(); updateCount();
     closeCompare();
@@ -352,6 +311,7 @@
     textEl.focus();
   });
   document.querySelectorAll("[data-example]").forEach((b) => b.addEventListener("click", () => {
+    review.reset();
     const ex = EXAMPLES[b.dataset.example];
     textEl.value = ex.text;
     genreEl.value = ex.genre || "";

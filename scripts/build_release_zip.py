@@ -9,7 +9,7 @@ from pathlib import Path
 
 
 SKILL_REL = Path("skills") / "humanizer-ru"
-BAD_NAMES = {".DS_Store", "__pycache__"}
+BAD_NAMES = {".DS_Store", "__pycache__", "humanizer-profile.md"}
 BAD_SUFFIXES = {".pyc"}
 
 

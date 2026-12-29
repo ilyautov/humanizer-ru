@@ -111,8 +111,12 @@ def _approved_examples(text: str) -> list[tuple[int, str]]:
 EM_DASH_PROSE_FILES = (
     CANON,
     CATALOG,
+    SKILL_DIR / "references" / "notes.md",
+    SKILL_DIR / "references" / "profile.md",
     ROOT / "commands" / "humanize.md",
     ROOT / "commands" / "audit.md",
+    ROOT / "commands" / "profile.md",
+    ROOT / "commands" / "from-notes.md",
     ROOT / "README.md",
     ROOT / "README.en.md",
 )

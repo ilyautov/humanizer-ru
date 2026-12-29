@@ -2,14 +2,14 @@
 
 > [Русская версия: основная](README.md) · [中文](README.zh.md)
 
-**Humanizer RU helps you humanize Russian text and cut AI slop.** It removes generic openings, repetition and leftover chatbot replies from drafts by ChatGPT, Claude and other models while keeping the author’s meaning and voice.
+**Humanizer RU helps AI agents write natural Russian in your voice.** Turn your notes into a first draft or edit an existing one. Check for clichés and changes to facts, deadlines and promises.
 
-Review each suggestion in Chrome, or ask Codex, Claude Code, Cursor or DeepSeek Harness to edit the full draft and compare it with the original.
+Review edits individually on the website or in Chrome. On the website you can save a personal dictionary, exceptions and a voice profile in your browser. Download `humanizer-profile.md` and give it to your agent along with your notes. The website never sends your draft to a model.
 
 [Install the skill](#install) · [Check text online](https://humanizer-ru.aifrontier.tech/#audit) · [Chrome extension](#chrome-extension) · [Usage](#usage)
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-3.34.0-blueviolet)](https://github.com/ilyautov/humanizer-ru/blob/main/CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-3.35.0-blueviolet)](https://github.com/ilyautov/humanizer-ru/blob/main/CHANGELOG.md)
 [![Stars](https://img.shields.io/github/stars/ilyautov/humanizer-ru?style=social)](https://github.com/ilyautov/humanizer-ru/stargazers)
 [![skills.sh](https://skills.sh/b/ilyautov/humanizer-ru)](https://skills.sh/ilyautov/humanizer-ru/humanizer-ru)
 [![npm](https://img.shields.io/npm/v/humanizer-ru?label=npm%20%C2%B7%20dsh)](https://www.npmjs.com/package/humanizer-ru)
@@ -280,6 +280,8 @@ With the plugin installed in Claude Code you also get slash commands:
 ```
 /humanize <text or file path>   # local editing
 /audit <text or file path>      # audit without editing (scanner + review)
+/profile <request and samples>  # voice, dictionary and exceptions
+/from-notes <notes or path>     # draft from your facts
 ```
 
 The scanner knows about genre. By default it is strict, tuned for marketing and blog text; for other registers it mutes markers that are legitimate there. `--before` prints the cleanliness score before and after plus the fact lock:

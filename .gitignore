@@ -31,3 +31,6 @@ DESIGN.md
 # сборка пакета PyPI (uv build / python -m build)
 build/
 *.egg-info/
+
+# Личный профиль и образцы автора
+humanizer-profile.md
