@@ -10,7 +10,7 @@
 - величина: число вместе с распознанной единицей (проценты, рубли, масштабы);
 - число словами: крупные числительные («сорок», «тысяча»), их не пересказывают;
 - месяц: названия месяцев как замена дате;
-- ссылка: URL и адреса вида domain.tld/path;
+- ссылка: URL и адреса вида domain.tld/path, почта: адрес целиком;
 - код: содержимое инлайн-кода в бэктиках;
 - имя: слово с заглавной не в начале предложения, а в начале предложения по
   тегам pymorphy3 Name/Surn/Geox/Orgn/Patr и незнакомые словарю слова, плюс
@@ -46,6 +46,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from .context_review import AVERAGE, CONTACT
 from .editorial import PROBABILITY, describe_review, review_spans
 from .markdown import mask_foreign
 from .morphology import get_morph
@@ -56,8 +57,7 @@ MONTH_RE = re.compile(
     r"\b(?:(январ|феврал|апрел|июн|июл|сентябр|октябр|ноябр|декабр)(?:ь|я|ю|ем|ём|е|и|ей|ям|ями|ях)|(март|август)(?:а|у|ом|е|ы|ов|ам|ами|ах)?|(ма)(?:й|я|ю|ем|е|и|ев|ям|ями|ях))\b",
     re.IGNORECASE,
 )
-URL_RE = re.compile(r"https?://[^\s)>\]»]+|\b[a-z0-9-]+\.(?:ru|com|org|net|io|tech|dev|ai|su|рф)(?:/[^\s)>\]»]*)?",
-                    re.IGNORECASE)
+CONTACT_RE = re.compile(CONTACT, re.IGNORECASE)
 CODE_RE = re.compile(r"`([^`\n]+)`")
 TOKEN_RE = re.compile(r"[A-Za-z][A-Za-z\d\-]*|[А-Яа-яЁё][А-Яа-яЁё\-]*|\d[\d.,:/-]*")
 
@@ -252,10 +252,16 @@ def extract_facts(text: str) -> Facts:
     for m in CODE_RE.finditer(text):
         f.hard.add("код:" + m.group(1).strip())
     body = CODE_RE.sub(blank, text)
-    for m in URL_RE.finditer(body):
-        url = re.sub(r"^https?://(?:www\.)?", "", m.group(0).rstrip(".,;:").lower()).rstrip("/")
-        f.hard.add("ссылка:" + url)
-    body = URL_RE.sub(blank, body)
+    for m in CONTACT_RE.finditer(body):
+        if m[1]:
+            f.hard.add("почта:" + m[1] + "@" + m[2].lower())
+            continue
+        # Путь, параметры и фрагмент могут зависеть от регистра. Схема и
+        # www по-прежнему необязательны, как и слеш у корня сайта.
+        url = re.sub(r"^(?:https?://)?(?:www\.)?", "", m[0].rstrip(".,;:!?"), flags=re.I)
+        host, tail = re.match(r"([^/?#]*)(.*)", url).groups()
+        f.hard.add("ссылка:" + host.lower() + ("" if tail == "/" else tail))
+    body = CONTACT_RE.sub(blank, body)
     for m in MONTH_RE.finditer(body):
         f.hard.add("месяц:" + m.group(m.lastindex).lower())
     for m in HEDGE_RE.finditer(mask_foreign(body)):
@@ -348,7 +354,7 @@ def _anchors(part: str) -> set[str]:
 
 def _number_anchors(text: str) -> dict[str, set[str]]:
     """Опоры чисел, которые встречаются в тексте один раз и одни в своей части."""
-    body = URL_RE.sub(" ", CODE_RE.sub(" ", LINE_LEAD_RE.sub("", text)))
+    body = CONTACT_RE.sub(" ", CODE_RE.sub(" ", LINE_LEAD_RE.sub("", text)))
     seen: dict[str, int] = {}
     alone = {}
     for part in PART_RE.split(body):
@@ -380,6 +386,8 @@ def number_swaps(before: str, after: str) -> list[str]:
 def diff_facts(before: str, after: str) -> FactsDiff:
     b, a = extract_facts(before), extract_facts(after)
     hedges_lost = b.hedges - a.hedges
+    if re.search(AVERAGE, mask_foreign(after), re.I):
+        hedges_lost.discard("оговорка:в среднем")
     if any(PROBABILITY_HEDGE.fullmatch(x) for x in a.hedges):
         hedges_lost = {x for x in hedges_lost if not PROBABILITY_HEDGE.fullmatch(x)}
     lost = sorted(b.hard - a.hard) + sorted(b.claims - a.claims) + sorted(hedges_lost)
