@@ -43,6 +43,8 @@ TARGETS = [
     ROOT / "README.md",
     ROOT / "skills" / "humanizer-ru" / "SKILL.md",
     ROOT / "skills" / "humanizer-ru" / "references" / "catalog.md",
+    ROOT / "skills" / "humanizer-ru" / "references" / "notes.md",
+    ROOT / "skills" / "humanizer-ru" / "references" / "profile.md",
     ROOT / "CONTRIBUTING.md",
     ROOT / "SECURITY.md",
     ROOT / "CONTRIBUTORS.md",
@@ -51,6 +53,8 @@ TARGETS = [
     ROOT / "eval" / "README.md",
     ROOT / "commands" / "humanize.md",
     ROOT / "commands" / "audit.md",
+    ROOT / "commands" / "profile.md",
+    ROOT / "commands" / "from-notes.md",
     *sorted((ROOT / "docs").glob("*.html")),
     # Chrome-расширение: интерфейс и текст карточки Web Store.
     ROOT / "extension" / "popup.html",

@@ -1,6 +1,6 @@
 {
   "name": "humanizer-ru",
-  "version": "3.34.0",
+  "version": "3.35.0",
   "description": "Помогает очеловечить текст на русском и убрать нейрослоп. Убирает штампы и повторы, сверяет факты и оговорки с исходником. Можно запросить разбор без правок. | Humanize Russian text and cut AI slop. Remove boilerplate and repetition, preserve the author’s voice and compare edits with the original.",
   "author": {
     "name": "Ilya Utov",
@@ -25,7 +25,7 @@
   "interface": {
     "displayName": "Humanizer RU",
     "shortDescription": "Очеловечить русский текст и убрать нейрослоп",
-    "longDescription": "Попросите агента очеловечить текст после нейросети. Он уберёт штампы, повторы и реплики чат-бота, сверит факты и оговорки с исходником. Дайте ему образцы ваших текстов, чтобы сохранить привычную интонацию.",
+    "longDescription": "Агент уберёт штампы и повторы или напишет текст по вашим заметкам. Он сверит факты и оговорки с исходником. По образцам ваших текстов можно создать профиль с личным словарём и исключениями.",
     "developerName": "Ilya Utov",
     "category": "Writing",
     "capabilities": [
@@ -36,7 +36,9 @@
     "privacyPolicyURL": "https://github.com/ilyautov/humanizer-ru/blob/main/PRIVACY_POLICY.md",
     "termsOfServiceURL": "https://github.com/ilyautov/humanizer-ru/blob/main/TERMS.md",
     "defaultPrompt": [
-      "Очеловечь этот текст. Убери нейрослоп и канцелярит, сохрани мой тон и сверь факты с оригиналом."
+      "Очеловечь этот текст. Убери нейрослоп и канцелярит, сохрани мой тон и сверь факты с оригиналом.",
+      "Составь мой профиль по образцам. Покажи, как изменить словарь и исключения.",
+      "Напиши по моим заметкам письмо клиентам. Сохрани сроки, условия и оговорки."
     ],
     "brandColor": "#7AA7FF",
     "composerIcon": "./assets/icon-512.png",

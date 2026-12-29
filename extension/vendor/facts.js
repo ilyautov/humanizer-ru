@@ -9,7 +9,7 @@
   // месяцы, имена с заглавной не в начале предложения, латиница с заглавной,
   // крупные числительные словами и кванторы-утверждения («единственный»,
   // «впервые»). Сравниваются множества: что пропало и что появилось.
-  const URL_RE = /https?:\/\/[^\s)>\]»]+|\b[a-z0-9-]+\.(?:ru|com|org|net|io|tech|dev|ai|su|рф)(?:\/[^\s)>\]»]*)?/gi;
+  const CONTACT_RE = new RegExp(globalThis.HUMANIZER_RULES.context_review.patterns.contact, "giu");
   const CODE_RE = /`([^`\n]+)`/g;
   // Левая граница входит в совпадение, правая только проверяется: один
   // разделитель может стоять между соседними фактами.
@@ -36,11 +36,16 @@
     for (const m of text.matchAll(CODE_RE)) hard.set("код:" + m[1].trim(), "`" + m[1].trim() + "`");
     const blank = match => "·".repeat(match.length);
     const withoutCode = text.replace(CODE_RE, blank);
-    for (const m of withoutCode.matchAll(URL_RE)) {
-      const url = m[0].replace(/^https?:\/\/(?:www\.)?/, "").replace(/[.,;:]+$/, "").toLowerCase().replace(/\/+$/, "");
-      hard.set("ссылка:" + url, url);
+    for (const m of withoutCode.matchAll(CONTACT_RE)) {
+      if (m[1]) {
+        hard.set("почта:" + m[1] + "@" + m[2].toLowerCase(), m[0]);
+        continue;
+      }
+      const url = m[0].replace(/^(?:https?:\/\/)?(?:www\.)?/i, "").replace(/[.,;:!?]+$/, "");
+      const [, host, tail] = url.match(/^([^/?#]*)(.*)/);
+      hard.set("ссылка:" + host.toLowerCase() + (tail === "/" ? "" : tail), url);
     }
-    const body = withoutCode.replace(URL_RE, blank);
+    const body = withoutCode.replace(CONTACT_RE, blank);
     const durations = new Map();
     for (const m of body.matchAll(MONTH_RE)) hard.set("месяц:" + (m[2] || m[3] || m[4]).toLowerCase(), m[1]);
     for (const m of body.matchAll(CLAIM_PHRASE_RE)) claims.set("утверждение:" + m[1].toLowerCase().replace(/ё/g, "е"), m[1]);
@@ -87,7 +92,7 @@
     const seen = new Map(), alone = new Map();
     if (!numeric) return alone;
     const lead = /^[ \t]*(?:(?:\d{1,3}[.)]|[^\p{L}\p{N}_\s«"'(\[])[ \t]*)*/gmu;
-    const body = text.replace(lead, "").replace(CODE_RE, " ").replace(URL_RE, " ");
+    const body = text.replace(lead, "").replace(CODE_RE, " ").replace(CONTACT_RE, " ");
     for (const part of body.split(/,(?!\d)|:(?!\d)|;|\n|[.!?…]+(?=\s|$)|\s(?:и|а|но)\s/i)) {
       const numbers = [...numeric(part)].map(([k]) => k).filter((k) => k.startsWith("число:")).map((k) => k.slice(6));
       for (const n of numbers) seen.set(n, (seen.get(n) || 0) + 1);
@@ -129,6 +134,94 @@
     [key, new RegExp(source, "imu")]));
   const matches = (body, key) => body.matchAll(new RegExp(rx[key], "gimu"));
   const priceKinds = ["условия оплаты", "состав цены", "бесплатная услуга"];
+  function charges(body) {
+    const groups = new Map();
+    if (!rx.price.test(body)) return groups;
+    let start = 0;
+    for (const split of [...matches(body, "priceBreak"), {index: body.length, 0: ""}]) {
+      const part = body.slice(start, split.index), chunk = part.trim();
+      const pos = start + part.length - part.trimStart().length;
+      start = split.index + split[0].length;
+      const prices = [...matches(chunk, "price")];
+      for (const p of prices) {
+        const token = (p[3] || p[4]).toLowerCase();
+        const currency = token.startsWith("руб") ? "₽" : token === "евро" ? "€" : token.startsWith("доллар") ? "$" : token;
+        const key = (p[1] || p[5]).replace(/\s/g, "").replace(",", ".") + (p[2] || "").toLowerCase() + "/" + currency;
+        if (!groups.has(key)) groups.set(key, []);
+        const group = groups.get(key);
+        if (prices.length > 1 || Array.from(chunk).length > 240) {
+          group.push({start: pos + p.index, end: pos + p.index + p[0].length, anchors: [], period: null, terms: []});
+          continue;
+        }
+        let rest = chunk.replace(rx.price, " ");
+        const bill = rx.billing.exec(rest);
+        const period = bill ? bill.slice(1).findIndex(Boolean) % 7 : null;
+        rest = rest.replace(new RegExp(rx.billing, "giu"), " ");
+        const terms = [];
+        for (const kind of [...priceKinds, "noCharge", "commission"]) {
+          for (const m of matches(rest, kind)) {
+            const term = kind === "commission" ? "комис" : (m[1] || m[2]).toLowerCase().slice(0, 5);
+            terms.push((["noCharge", "commission", "условия оплаты"].includes(kind) ? "" : kind) + term);
+          }
+          rest = rest.replace(new RegExp(rx[kind], "giu"), " ");
+        }
+        const audience = rx.audience.exec(rest);
+        const words = audience ? [audience[1]] : rest.replace(new RegExp(rx.priceStop, "giu"), " ").match(/[а-яёa-z]{3,}/gi) || [];
+        const anchors = words.map(word => word.toLowerCase().replace(/ё/g, "е").slice(0,5)).sort();
+        group.push({start: pos, end: pos + chunk.length, anchors, period, terms: terms.sort()});
+      }
+    }
+    return groups;
+  }
+  function unmatched(rows, other, getKey) {
+    const kept = new Map();
+    for (const row of other) {
+      const key = JSON.stringify(getKey(row));
+      kept.set(key, (kept.get(key) || 0) + 1);
+    }
+    return rows.filter(row => {
+      const key = JSON.stringify(getKey(row));
+      if (!kept.get(key)) return true;
+      kept.set(key, kept.get(key) - 1);
+      return false;
+    });
+  }
+  function priceChanges(before, after, add, reported) {
+    const old = charges(before), revised = charges(after);
+    const one = old.size === 1 && revised.size === 1;
+    const amounts = new Set([...revised.keys()].map(k => k.split("/")[0]));
+    for (const [key, a] of old) {
+      const b = revised.get(key);
+      if (!b) {
+        if (amounts.has(key.split("/")[0])) add("валюта", 0, a[0].start, a[0].end);
+        continue;
+      }
+      if (a.length !== b.length) {
+        const side = Number(a.length < b.length);
+        for (const row of unmatched(side ? b : a, side ? a : b, r => r.anchors))
+          add("число платежей", side, row.start, row.end);
+        continue;
+      }
+      const sameAnchors = !unmatched(a, b, row => row.anchors).length;
+      for (const [field, kind] of [["period", "период оплаты"], ["terms", "условие тарифа"]]) {
+        if (field === "terms" && one && a.length === 1) {
+          if (reported || (rx.included.test(after) && [...a[0].terms, ...b[0].terms].every(t => t.length > 5))) continue;
+          if (a[0].terms.length && !b[0].terms.length && a[0].terms.every(t =>
+            (t.length > 5 && after.toLowerCase().includes(t.slice(-5))) || (t === "комис" && rx.commission.test(after))
+            || [...matches(after, "noCharge")].some(m => (m[1] || m[2]).toLowerCase().slice(0,5) === t))) continue;
+        }
+        for (const row of unmatched(a, b, r => [sameAnchors ? r.anchors : [], r[field]]))
+          add(kind, 0, row.start, row.end);
+      }
+      if (!sameAnchors) {
+        const surviving = new Set(b.flatMap(row => row.anchors));
+        for (const row of a) {
+          if (row.anchors.length && surviving.size && !row.anchors.some(word => surviving.has(word)))
+            add("назначение платежа", 0, row.start, row.end);
+        }
+      }
+    }
+  }
   function priceKey(body) {
     if (body.length > 800 || Array.from(body).length > 400) return null;
     const price = rx.price.exec(body);
@@ -137,7 +230,7 @@
     if (/\d/.test(rest)) return null;
     for (const key of priceKinds) rest = rest.replace(new RegExp(rx[key], "gimu"), " ");
     const words = rest.toLowerCase().match(/[а-яё-]+/g) || [];
-    return price[1].replace(/\s/g, "") + ":" + words.filter(w => !["цена", "стоимость", "стоит"].includes(w))
+    return (price[1] || price[5]).replace(/\s/g, "") + ":" + words.filter(w => !["цена", "стоимость", "стоит"].includes(w))
       .map(w => w.slice(0, 5)).sort().join(" ");
   }
   function sentences(body) {
@@ -180,6 +273,15 @@
       changes.push({kind, side: side ? "after" : "before", start, end,
         text: texts[side].slice(start, end), before: 1 - side, after: side});
     }
+    [before, after] = [before, after].map(s => s.replace(CONTACT_RE, m => "·".repeat(m.length)));
+    for (const [key, kind] of [["inclusive", "граница срока"], ["average", "средний срок"]]) {
+      const groups = [before, after].map(body => [...matches(body, key)]);
+      if (groups[0].length === groups[1].length) continue;
+      const side = Number(groups[1].length > groups[0].length);
+      const survivors = new Set(groups[1-side].map(m => m[0].toLowerCase()));
+      const m = groups[side].find(m => !survivors.has(m[0].toLowerCase())) || groups[side][0];
+      add(kind, side, m.index, m.index + m[0].length);
+    }
     const price = priceKey(before);
     if (price && price === priceKey(after)) {
       for (const kind of priceKinds) {
@@ -189,6 +291,15 @@
             add(kind, 0, m.index, m.index + m[0].length);
           }
         }
+      }
+    }
+    priceChanges(before, after, add, changes.some(item => priceKinds.includes(item.kind)));
+    if (rx.price.test(before) && !changes.some(item => ["условие тарифа", "условия оплаты"].includes(item.kind))) {
+      const revised = after.toLowerCase();
+      for (const m of matches(before, "условия оплаты")) {
+        const term = m[1].toLowerCase().slice(0,5);
+        if (!revised.includes(term) && !(term === "комис" && rx.commission.test(after)))
+          add("условия оплаты", 0, m.index, m.index + m[0].length);
       }
     }
     if (before.includes("❌") && before.includes("✅")) {
@@ -204,6 +315,7 @@
       }
     }
     const old = sentences(before), revised = sentences(after);
+    reviewRelations(texts, old, revised, changes);
     const originals = new Set(old.map(row => row.s)), kept = new Set(revised.map(row => row.s));
     const transitions = new Map(), actions = new Set();
     const history = rx.history.test(before);
@@ -238,6 +350,99 @@
     }
     return {changes, equivalent};
   }
+  // Как в humanizer_metrics/relations.py. Сопоставляем фразы по словам,
+  // а не по позиции, поэтому перестановка строк не переносит срок.
+  function reviewRelations(texts, old, revised, changes) {
+    const words = s => s.trim().split(/\s+/).sort().join(" ");
+    const unique = (map, key, value) => map.set(key, map.has(key) ? null : value);
+    const norm = s => s.replace(/ё/g, "е");
+    const statement = s => words(s.replace(rx.intro, ""));
+    function profile(rows) {
+      const actions = new Map(), transfers = new Map(), promises = [], statements = new Map(), actors = new Map();
+      for (const row of rows) {
+        let s = norm(row.s);
+        if (s.includes("·")) continue;
+        unique(statements, statement(s), row);
+        const actor = rx.actor.exec(s);
+        if (actor) unique(actors, actor[2], {name: actor[1], row});
+        if (rx.promise.test(s)) promises.push(row);
+        if (rx.transfer.test(s) && !s.includes(",")) {
+          const tokens = s.split(" ");
+          const stems = tokens.map(w => w.replace(/(?:ия|ии|[аяеуюь])$/, ""));
+          const dative = new Set(stems.filter((_, i) => /(?:[уюе]|ии)$/.test(tokens[i])));
+          if (dative.size && new Set(stems).size === stems.length)
+            unique(transfers, stems.sort().join(" "), {dative, row});
+        }
+        const condition = rx.condition.exec(s);
+        if (condition) s = condition[2] || condition[3];
+        if (s.includes(",")) continue;
+        for (let action of s.split(rx.actions)) {
+          const marks = {};
+          if (condition) marks["условие действия"] = condition[1] || condition[4];
+          for (const [pattern, kind] of [[rx.deadline, "срок действия"], [rx.negative, "перенос отрицания"]]) {
+            const m = pattern.exec(action);
+            if (m) {
+              marks[kind] = m[0];
+              action = action.replace(pattern, " ");
+            }
+          }
+          const key = words(action);
+          if (key) unique(actions, key, {marks, row});
+        }
+      }
+      return {actions, transfers, promises, statements, actors};
+    }
+    const left = profile(old), right = profile(revised);
+    function add(kind, source, {start, end}) {
+      const item = {kind, side: "after", start, end, text: texts[1].slice(start, end), before: 0, after: 1};
+      if (source) item.original = texts[0].slice(source.start, source.end);
+      changes.push(item);
+    }
+    for (const [key, a] of left.actors) {
+      const b = right.actors.get(key);
+      if (a && b && a.name !== b.name) add("смена исполнителя", a.row, b.row);
+    }
+    for (const [key, a] of left.transfers) {
+      const b = right.transfers.get(key);
+      if (a && b && [...a.dative].some(k => !b.dative.has(k)) && [...b.dative].some(k => !a.dative.has(k)))
+        add("смена ролей", a.row, b.row);
+    }
+    const targets = new Map();
+    for (const [key, action] of right.actions) {
+      const prior = left.actions.get(key);
+      if (!action || !prior) continue;
+      for (const [kind, marker] of Object.entries(action.marks))
+        if (prior.marks[kind] !== marker) unique(targets, kind + ":" + marker, action.row);
+    }
+    for (const [key, a] of left.actions) {
+      const b = right.actions.get(key);
+      if (!a || !b) continue;
+      for (const [kind, marker] of Object.entries(a.marks)) {
+        if (marker === b.marks[kind]) continue;
+        const target = targets.get(kind + ":" + marker);
+        if (target || b.marks[kind] || kind !== "перенос отрицания") add(kind, a.row, target || b.row);
+      }
+    }
+    for (const row of old) {
+      const s = norm(row.s);
+      if (right.statements.has(statement(s)) || s.includes("·")) continue;
+      for (const [pattern, kind, forms] of [[rx.modal, "обязательство", context.forms],
+                                           [rx.progress, "завершение действия", context.completed]]) {
+        const m = pattern.exec(s);
+        if (!m) continue;
+        const form = forms[pattern === rx.modal ? m[0].replace(/^с/, "") : m[0]];
+        if (!form) continue;
+        const result = s.replace(pattern, form);
+        const key = statement(result);
+        if (!left.statements.has(key) && right.statements.get(key))
+          add(kind, row, right.statements.get(key));
+      }
+    }
+    if (right.promises.length > left.promises.length) {
+      for (const row of right.promises)
+        if (!left.statements.has(statement(norm(row.s)))) add("новое обещание", null, row);
+    }
+  }
   function reviewSpans(before, after) {
     const texts = [before, after];
     const masked = texts.map(globalThis.humanizerScanInternals.maskForeign);
@@ -263,7 +468,8 @@
   }
   function describeReview(item) {
     const message = context.messages[item.kind];
-    if (message) return message.replace("{text}", () => item.text);
+    if (message) return message.replace("{text}", () => item.text) +
+      (item.original ? " В исходнике «" + item.original + "». В правке «" + item.text + "»." : "");
     const side = item.side === "before" ? "исходник" : "правка";
     return "Сверьте фрагмент (" + side + ") «" + item.text + "». Изменился маркер «" +
       item.kind + "» (" + item.before + " → " + item.after + ").";

@@ -601,13 +601,25 @@
     return hits.sort((a, b) => a.start - b.start);
   }
 
-  function humanizerScan(text, genre) {
+  // Исключения автора касаются только лексики, не готовности и не сверки версий.
+  function humanizerScan(text, genre, ignored) {
     genre = genre || null;
     const lexical = maskForeign(text);
     const prose = stripForeign(text);
     const rh = rhythm(prose);
-    rh.em_dash = (lexical.match(/—/g) || []).length;
+    rh.em_dash = ignored
+      ? Array.from(lexical.matchAll(/—/g)).filter(m => !ignored[m.index]).length
+      : (lexical.match(/—/g) || []).length;
     const rep = { hardBans: scanHardBans(lexical), markers: scanMarkers(lexical), rhythm: rh, structure: structureStats(prose), lexical: lexicalStats(prose), repeats: repeatStats(prose) };
+    if (ignored) {
+      for (const key of ["hardBans", "markers"]) {
+        rep[key] = rep[key].filter(hit => {
+          hit.positions = hit.positions.filter(([a, b]) => !ignored.subarray(a, b).includes(1));
+          hit.count = hit.positions.length;
+          return hit.count > 0;
+        });
+      }
+    }
     const sc = cleanlinessScore(rep, genre);
     return {
       score: sc.score, band: sc.band, penalties: sc.penalties, notes: sc.notes,

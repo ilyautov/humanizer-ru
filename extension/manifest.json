@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "humanizer-ru | Очеловечивание текста на русском",
   "short_name": "humanizer-ru",
-  "version": "3.34.0",
+  "version": "3.35.0",
   "description": "Уберите нейрослоп из текста после ChatGPT и Claude. Принимайте правки по одной, меняйте фразы и сравнивайте версии в Chrome.",
   "icons": {
     "16": "icons/icon-16.png",

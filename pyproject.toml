@@ -9,7 +9,7 @@ build-backend = "setuptools.build_meta"
 # Версия одна на весь репозиторий: scripts/bump_release.py протаскивает её сюда.
 [project]
 name = "ru-humanizer"
-version = "3.34.0"
+version = "3.35.0"
 description = "Локальный сканер русского текста для CLI и MCP. Подсвечивает признаки нейрослопа, отмечает пустые поля и сравнивает две версии текста."
 readme = "pypi/README.md"
 license = "MIT"

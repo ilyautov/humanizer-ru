@@ -894,6 +894,87 @@ def hint_cases(page: Page, view: View) -> None:
         expect(page.locator("#mark-hint, #audit-hint")).to_contain_text("только факты")
 
 
+def web_review_cases(browser: Browser, view: View) -> None:
+    """Новые решения автора затрагивают только выбранную фразу и только её версию."""
+    with browser.new_context(viewport={"width": 390, "height": 840}, reduced_motion="reduce") as ctx:
+        page = ctx.new_page()
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.set_default_timeout(6000)
+        load(page, view)
+        source = page.locator(view.source)
+        hint = page.locator("#mark-hint, #audit-hint")
+        action = lambda name: hint.get_by_role("button", name=name, exact=True)
+        text = "Стоит отметить, что данный инструмент работает."
+        scan(page, view, text)
+        action("Принять").click()
+        expect(source).to_have_value("Данный инструмент работает.")
+        action("Оставить").click()
+        expect(hint).to_be_hidden()
+        page.locator("#undo-edit").click()
+        action("Принять").click()
+        expect(source).to_have_value("Этот инструмент работает.")
+        page.locator("#undo-edit").click()
+        page.locator("#redo-edit").click()
+        assert copy(page, "#copy-edited") == "Этот инструмент работает."
+        scan(page, view, "В рамках акции доставка бесплатная.")
+        action("Свой вариант").click()
+        hint.locator("textarea").fill("По условиям")
+        action("Применить").click()
+        expect(source).to_have_value("По условиям акции доставка бесплатная.")
+
+        page.locator("#author-profile summary").click()
+        page.locator("#profile-voice").fill("На вы. Короткие фразы.")
+        page.locator("#profile-dictionary").fill("сумма без стрелки")
+        page.locator("#save-profile").click()
+        expect(page.locator("#profile-status")).to_contain_text("одна пара")
+        page.locator("#profile-dictionary").fill("можем вернуть → вернём\nписьмо → <b>записка</b>")
+        page.locator("#profile-exceptions").fill("данный")
+        page.locator("#save-profile").click()
+        scan(page, view, "Мы можем вернуть деньги.")
+        action("Принять").click()
+        expect(page.locator("#edit-check")).to_contain_text("обещанием")
+        assert "обещанием" in copy(page, view.copy)
+        page.locator("#undo-edit").click()
+        expect(page.locator("#edit-check")).to_be_empty()
+        assert "После правок на сайте" not in copy(page, view.copy)
+        action("В исключения").click()
+        expect(hint).to_be_hidden()
+        expect(compare(page, view, "Мы вернём деньги.")).to_contain_text("обещанием")
+        with page.expect_download() as download:
+            page.locator("#export-profile").click()
+        file = download.value
+        assert file.suggested_filename == "humanizer-profile.md"
+        profile = file.path().read_text(encoding="utf-8")
+        assert "На вы." in profile and "можем вернуть" in profile and "деньги" not in profile
+        page.reload()
+        page.locator("#author-profile summary").click()
+        expect(page.locator("#profile-voice")).to_have_value("На вы. Короткие фразы.")
+        expect(page.locator("#profile-exceptions")).to_have_value("данный\nможем вернуть")
+        scan(page, view, "Данный документ и письмо.")
+        expect(hint).to_contain_text("<b>записка</b>")
+        assert not hint.locator("ins b").count()
+        page.locator("#agent-brief summary").click()
+        page.locator("#brief-format").fill("Короткое письмо в поддержку")
+        brief = copy(page, "#copy-brief")
+        assert "Короткое письмо в поддержку" in brief and "На вы." in brief
+        assert brief.endswith("# Мои заметки\nДанный документ и письмо.")
+        page.once("dialog", lambda d: d.accept())
+        page.locator("#delete-profile").click()
+        expect(page.locator("#profile-voice")).to_have_value("")
+        page.locator("#profile-file").set_input_files(
+            {"name": file.suggested_filename, "mimeType": "text/markdown", "buffer": profile.encode()})
+        expect(page.locator("#profile-voice")).to_have_value("На вы. Короткие фразы.")
+        expect(page.locator("#profile-badge")).to_have_text("Есть изменения")
+        page.locator("#save-profile").click()
+        expect(hint).to_contain_text("Мой словарь")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.locator("#clear-button, #audit-clear").click()
+        expect(page.locator("#review-history")).to_be_hidden()
+        expect(page.locator("#profile-voice")).to_have_value("На вы. Короткие фразы.")
+        assert not errors, errors
+
+
 def run_view(browser: Browser, view: View, theme: str, screenshots: Path | None) -> None:
     with browser.new_context(
         viewport={"width": view.width, "height": 840}, color_scheme=theme, reduced_motion="reduce",
@@ -1123,6 +1204,8 @@ def main() -> None:
                 run_inline(browser, theme, args.screenshots, width)
                 print(f"[editor-browser] ✓ редактор {width}, {theme}")
         for view in VIEWS:
+            if not view.popup:
+                web_review_cases(browser, view)
             for theme in ["light", "dark"]:
                 run_view(browser, view, theme, args.screenshots)
                 print(f"[editor-browser] ✓ {view.name}, {theme}")

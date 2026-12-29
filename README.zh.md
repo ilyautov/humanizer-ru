@@ -2,14 +2,14 @@
 
 > [Русская версия: основная и полная](README.md) · [English](README.en.md)
 
-**Humanizer RU 帮你去掉俄语文本中的「AI 味」，让表达更自然。** 它能删掉 ChatGPT、Claude 等模型生成的套话、重复内容和聊天式前后缀，保留原意和作者的语气。
+**Humanizer RU 帮助 AI 智能体用你的语气写出自然的俄语。** 它能根据你的笔记起草文章，或修改现有草稿，去掉套话，提示事实、期限和承诺可能发生的变化。
 
-你可以在 Chrome 中逐条选择修改建议，也可以让 Codex、Claude Code、Cursor 或 DeepSeek Harness 编辑整篇草稿，再对照原文核查事实、条件和承诺。
+你可以在网站或 Chrome 扩展中逐条审阅修改建议。网站会在浏览器本地保存你的写作风格、个人词典和例外列表。下载 `humanizer-profile.md` 后，可以把它和笔记一起交给智能体。网站不会自动将草稿发送给模型。
 
 [安装技能](#一分钟安装) · [使用示例](#怎么用)
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-3.34.0-blueviolet)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-3.35.0-blueviolet)](CHANGELOG.md)
 [![Stars](https://img.shields.io/github/stars/ilyautov/humanizer-ru?style=social)](https://github.com/ilyautov/humanizer-ru/stargazers)
 [![skills.sh](https://skills.sh/b/ilyautov/humanizer-ru)](https://skills.sh/ilyautov/humanizer-ru/humanizer-ru)
 
@@ -99,7 +99,7 @@ Claude.ai 网页版：下载 [humanizer-ru.zip](https://github.com/ilyautov/huma
 - 「проверь текст на следы нейросети」或「检查这段俄语的 AI 痕迹」：只做审计，列出发现的问题，不改写。
 - 「убери канцелярит」：只处理指定的一类问题。
 
-在 Claude Code 里装了插件后还有斜杠命令：`/humanize <文本或文件路径>`（局部编辑）和 `/audit <文本或文件路径>`（只审计）。
+在 Claude Code 里装了插件后还有斜杠命令：`/humanize <文本或文件路径>`（局部编辑）和 `/audit <文本或文件路径>`（只审计）。还可以用 `/profile` 设置个人风格和词典，用 `/from-notes` 根据笔记起草文章。
 
 ## 数据校准
 

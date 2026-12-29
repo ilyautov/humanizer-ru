@@ -124,8 +124,7 @@ class EditorialTests(unittest.TestCase):
                 self.assertEqual(py['review'], js['review'])
                 if case["meaning_changed"]:
                     self.assertEqual(py['status'], 'review_required')
-                    if key != "name":
-                        self.assertTrue(any(js[k] for k in ("review", "lost", "added", "claimsAdded", "swapped")))
+                    self.assertTrue(any(js[k] for k in ("review", "lost", "added", "claimsAdded", "swapped")))
                 else:
                     self.assertEqual(py["status"], "no_detected_changes")
                     self.assertFalse(any(js[k] for k in ("review", "lost", "added", "claimsAdded", "swapped")))
@@ -230,10 +229,10 @@ class EditorialTests(unittest.TestCase):
                 self.assertFalse(any(js[k] for k in ("review", "lost", "added", "claimsAdded", "swapped")), js)
 
     def test_context_boundaries(self):
-        # Воздерживаемся при неоднозначном сопоставлении, а также в цитатах и коде.
+        # Равенство цен не скрывает потерю условия. Пропускаем цитаты и код.
         rows = [
             ("Тариф без комиссии стоит 900 рублей. Другой стоит 900 рублей.",
-             "Тариф стоит 900 рублей. Другой стоит 900 рублей.", []),
+             "Тариф стоит 900 рублей. Другой стоит 900 рублей.", ["условие тарифа"]),
             ("✅ Оплата получена\n❌ Товар отправлен\n✅ Товар отправлен",
              "Оплата получена\nТовар отправлен", []),
             ("«Доставка является бесплатной».", "«Доставка стала бесплатной».", []),

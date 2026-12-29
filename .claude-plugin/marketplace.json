@@ -11,7 +11,7 @@
       "displayName": "Humanizer RU",
       "source": "./",
       "description": "Помогает очеловечить текст на русском и убрать нейрослоп. Убирает штампы и повторы, сверяет факты и оговорки с исходником. Можно запросить разбор без правок. | Humanize Russian text and cut AI slop. Remove boilerplate and repetition, preserve the author’s voice and compare edits with the original.",
-      "version": "3.34.0",
+      "version": "3.35.0",
       "author": {
         "name": "Ilya Utov",
         "email": "ilyautov@gmail.com"

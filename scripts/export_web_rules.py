@@ -36,7 +36,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "skills" / "humanizer-ru" / "scripts"))
 
 from humanizer_metrics import (burstiness, context_review, editorial, facts, lexical, markdown, markers,  # noqa: E402
-                                morphology, repeats, score, structure)
+                                morphology, relations, repeats, score, structure)
 
 OUT = ROOT / "docs" / "scan-rules.js"
 
@@ -140,7 +140,9 @@ def build() -> dict:
         "scanner": scanner_rules(),
         "review": {k: py_to_js(v) for k, v in editorial.REVIEW_RULES.items()},
         "context_review": {
-            "patterns": {k: py_to_js(v) for k, v in context_review.PATTERNS.items()},
+            "patterns": {k: py_to_js(v) for k, v in (context_review.PATTERNS | relations.PATTERNS).items()},
+            "forms": relations.FORMS,
+            "completed": relations.COMPLETED,
             "commands": context_review.COMMANDS,
             "messages": context_review.MESSAGES,
         },

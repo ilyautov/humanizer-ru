@@ -32,6 +32,7 @@ SOURCES = {
     "scan-rules.js": ROOT / "docs" / "scan-rules.js",
     "facts.js": ROOT / "docs" / "facts.js",
     "hints.js": ROOT / "docs" / "hints.js",
+    "editor.js": ROOT / "docs" / "editor.js",
 }
 # Тексты интерфейса и карточки Web Store: длинное тире под запретом проекта.
 UI_TEXTS = [EXT / "popup.html", EXT / "README.md"]

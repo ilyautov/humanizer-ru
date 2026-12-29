@@ -28,12 +28,17 @@ REQUIRED_FILES = (
     "references/argument.md",
     "references/review.md",
     "references/audit.md",
+    "references/profile.md",
+    "references/notes.md",
     "references/chat-wrapper.md",
     "references/scan.md",
     "scripts/scan.py",
     "scripts/humanizer_metrics/__init__.py",
     "scripts/humanizer_metrics/markers.py",
     "scripts/humanizer_metrics/editorial.py",
+    "scripts/humanizer_metrics/relations.py",
+    "scripts/humanizer_metrics/context_review.py",
+    "scripts/humanizer_metrics/facts.py",
     "scripts/humanizer_metrics/score.py",
     "scripts/humanizer_metrics/burstiness.py",
     "scripts/humanizer_metrics/lexical.py",
@@ -41,7 +46,7 @@ REQUIRED_FILES = (
     "scripts/humanizer_metrics/structure.py",
     "scripts/humanizer_metrics/morphology.py",
 )
-BAD_NAMES = {".DS_Store", "__pycache__"}
+BAD_NAMES = {".DS_Store", "__pycache__", "humanizer-profile.md"}
 BAD_SUFFIXES = {".pyc"}
 
 

@@ -152,3 +152,6 @@
   overflow-wrap: anywhere;
   cursor: pointer;
 }
+
+.hero h1 em { white-space: nowrap; }
+.hero-actions a.ghost span, #scan-button span { transform: rotate(-45deg); }

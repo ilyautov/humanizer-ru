@@ -1,6 +1,9 @@
 // Сеанс правки в памяти окна. Подключить после scan-rules.js, scan.js и hints.js.
 //
-// const s = humanizerEditor.create(text, genre)
+// const s = humanizerEditor.create(text, genre, profile)
+// Необязательный профиль сайта {dictionary: [[фраза, замена]], exceptions: [фраза]}.
+// setProfile обновляет подсказки, сохраняя историю. У ban, mk и personal
+// accept(item, строка) ставит свой вариант вместо выделенного диапазона.
 // Чтение: s.text, original (первый текст), genre, report (humanizerScan),
 // queue, index (-1 без находок), current (или null), kept (массив находок),
 // accepted (число принятых правок), canUndo, canRedo. groups содержит
@@ -23,7 +26,7 @@
 (function () {
   "use strict";
 
-  const priority = {placeholder: 0, wrapper: 1, note: 2, ban: 3, mk: 4};
+  const priority = {placeholder: 0, wrapper: 1, note: 2, personal: 3, ban: 4, mk: 5};
   const listEmoji = "эмодзи вместо маркеров списка";
   const heading = "markdown-подзаголовок ##";
   const dash = "Длинное тире";
@@ -105,7 +108,7 @@
 
   const plainPhrases = new Map([
     ["данного исследования", "этого"], ["данное решение", "это"], ["данное руководство", "это"],
-    ["данный подход", "этот"], ["данную технологию", "эту"],
+    ["данный подход", "этот"], ["данный инструмент", "этот"], ["данный тариф", "этот"], ["данную технологию", "эту"],
   ]);
 
   function plainFor(text, a, b) {
@@ -263,13 +266,54 @@
     return [a, b];
   }
 
-  function collect(text, report) {
+  // Личные правила состоят из буквальных фраз, без пользовательских регулярок.
+  function occurrences(text, phrase) {
+    const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    // Заглядываем вперёд, чтобы увидеть и пересекающиеся вхождения.
+    return text.matchAll(new RegExp("(?<![\\p{L}\\p{N}_])(?=(" + escaped + ")(?![\\p{L}\\p{N}_]))", "giu"));
+  }
+
+  function exclusions(text, profile) {
+    if (!profile?.exceptions.length) return;
+    const omitted = new Uint8Array(text.length);
+    for (const phrase of profile.exceptions) {
+      for (const m of occurrences(text, phrase)) omitted.fill(1, m.index, m.index + m[1].length);
+    }
+    return omitted;
+  }
+
+  function personal(text, dictionary, ignored, protectedText) {
+    const lexical = globalThis.humanizerScanInternals.maskForeign(text);
+    // В дополнение к маске кода не предлагать словарные замены в таблицах,
+    // адресах и ссылках. Не меняем общую маску движка расширения.
+    const reserved = protectedText.slice();
+    const contact = new RegExp(globalThis.HUMANIZER_RULES.context_review.patterns.contact, "giu");
+    for (const pattern of [contact, /^[^\n|]*\|[^\n|]*\|[^\n]*/gm]) {
+      for (const m of lexical.matchAll(pattern)) reserved.fill(1, m.index, m.index + m[0].length);
+    }
+    const matches = [];
+    for (const [phrase, after] of dictionary) {
+      for (const m of occurrences(lexical, phrase)) {
+        const a = m.index, b = a + m[1].length;
+        if (m[1] === after || ignored?.subarray(a, b).includes(1) ||
+            reserved.subarray(a, b).includes(1) || m[1] !== text.slice(a, b)) continue;
+        matches.push({kind: "personal", a, b, name: phrase, cat: "Мой словарь",
+          proposal: replacement(text, "personal", a, b, after)});
+      }
+    }
+    return matches;
+  }
+
+  function collect(text, report, profile, ignored) {
     // Сканер по-прежнему показывает совпадения в юридическом тексте.
     // Стилевые замены и удаления для него не предлагаем.
     const legal = report.genre === "legal";
     const candidates = report.readiness.map(({kind, start, end, text: name}) =>
       ({kind, a: start, b: end, name, cat: ""}));
     const protectedText = protectedRanges(text);
+    if (!legal && profile?.dictionary.length) {
+      for (const hit of personal(text, profile.dictionary, ignored, protectedText)) candidates.push(hit);
+    }
     for (const [kind, hits] of [["ban", report.effective_bans], ["mk", report.muted_markers]]) {
       for (const hit of hits) {
         for (const [start, end] of hit.positions) {
@@ -305,6 +349,7 @@
       // реплики или пункта списка. Сам вопрос проверяем полностью.
       const start = op.type === "closing" ? item.a : op.a;
       if (protectedText.subarray(start, op.b).includes(1) ||
+          ignored?.subarray(start, op.b).includes(1) ||
           occupied.subarray(op.a, item.a).includes(1) || occupied.subarray(item.b, end).includes(1)) {
         delete item.proposal;
         continue;
@@ -342,15 +387,16 @@
     return JSON.stringify([f.kind, a, b, f.cat, f.name]);
   }
 
-  function create(original = "", genre = "") {
+  function create(original = "", genre = "", profile = null) {
     // В историю попадают текст, выбор и решения. Отчёт и очередь нужны
     // только для текущего шага, при возврате к другому тексту сканируем его.
     const past = [], future = [];
     let state, report, findings, queue, groups, kept;
-    function restore(next) {
-      if (!state || state.text !== next.text || state.genre !== next.genre) {
-        report = globalThis.humanizerScan(next.text, next.genre);
-        findings = collect(next.text, report);
+    function restore(next, refresh = false) {
+      if (refresh || !state || state.text !== next.text || state.genre !== next.genre) {
+        const ignored = exclusions(next.text, profile);
+        report = globalThis.humanizerScan(next.text, next.genre, ignored);
+        findings = collect(next.text, report, profile, ignored);
       }
       const keys = new Set(next.kept.map(key));
       const active = [], decisions = [];
@@ -364,7 +410,7 @@
       queue = revision(active);
       groups = groupFindings(queue);
       kept = revision(decisions);
-      state = {...next, kept: decisions, index: Math.min(next.index, queue.length - 1)};
+      state = {...next, kept: decisions, index: Math.min(Math.max(0, next.index), queue.length - 1)};
     }
     function change(update) {
       past.push(state);
@@ -408,12 +454,19 @@
         state.index = index;
         return true;
       },
+      setProfile(next) {
+        profile = next;
+        restore({...state, index: 0}, true);
+      },
       accept(item, value) {
         if (!item || item !== session.current) return false;
         let op = item.proposal;
         if (item.kind === "placeholder") {
           if (typeof value !== "string" || !value.trim()) return false;
           op = {a: item.a, b: item.b, before: item.name, after: value.trim()};
+        }
+        if (typeof value === "string" && ["ban", "mk", "personal"].includes(item.kind)) {
+          op = replacement(state.text, "manual", item.a, item.b, value);
         }
         if (!op || op.before === op.after || state.text.slice(op.a, op.b) !== op.before) return false;
         const text = state.text.slice(0, op.a) + op.after + state.text.slice(op.b);
@@ -447,5 +500,5 @@
     return Object.freeze(session);
   }
 
-  globalThis.humanizerEditor = {create};
+  globalThis.humanizerEditor = {create, exclusions};
 })();

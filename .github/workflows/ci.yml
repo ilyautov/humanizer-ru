@@ -44,6 +44,8 @@ jobs:
           python scripts/test_scan.py
           python scripts/test_facts_numbers.py
           python scripts/test_editorial.py
+          python scripts/test_terms.py
+          python scripts/test_promises.py
 
       - name: Гейт CI и MCP-сервер (test_scan_gate, test_mcp_server)
         run: |
@@ -130,7 +132,7 @@ jobs:
       - name: Свежесть правил браузерного сканера (scan-rules.js)
         run: python scripts/export_web_rules.py --check
       - name: Очередь правок и история текста в расширении
-        run: node --test scripts/test_extension_editor.mjs
+        run: node --test scripts/test_extension_editor.mjs scripts/test_personal_editor.mjs
       - name: Chrome-расширение не отстало от сайта (vendor/ и манифест)
         run: python scripts/build_extension.py --check
       - name: Дерево плагина для каталога собирается (ветка directory)
@@ -173,6 +175,8 @@ jobs:
           python scripts/test_scan.py
           python scripts/test_facts_numbers.py
           python scripts/test_editorial.py
+          python scripts/test_terms.py
+          python scripts/test_promises.py
           python scripts/test_scan_gate.py
           python scripts/test_mcp_server.py
 
@@ -202,3 +206,5 @@ jobs:
           python scripts/test_scan.py
           python scripts/test_facts_numbers.py
           python scripts/test_editorial.py
+          python scripts/test_terms.py
+          python scripts/test_promises.py

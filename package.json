@@ -1,6 +1,6 @@
 {
   "name": "humanizer-ru",
-  "version": "3.34.0",
+  "version": "3.35.0",
   "description": "Humanize Russian text and remove AI slop in DeepSeek Harness. Edit drafts, preserve the author’s voice and compare revisions with the bundled scanner.",
   "license": "MIT",
   "author": "Ilya Utov",
@@ -11,6 +11,6 @@
   },
   "keywords": ["dsh-bundle", "dsh-plugin", "agent-skill", "russian", "humanizer", "ai-text"],
   "type": "module",
-  "files": ["cordis.patch.yml", "skills", "!skills/**/__pycache__"],
+  "files": ["cordis.patch.yml", "skills", "!skills/**/__pycache__", "!skills/**/humanizer-profile.md"],
   "dsh": { "bundle": { "patch": "./cordis.patch.yml" } }
 }
