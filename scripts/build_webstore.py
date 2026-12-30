@@ -16,10 +16,9 @@ ORIGIN = "http://localhost/"
 SCENES = (
     ("01-edit", "light", "Стоит отметить, что я три часа придумывал название для блога.\n\nНазвал «Блог»."),
     ("02-voice", "dark", "На фото \u2014 мой редактор.\n\nЛёг на клавиатуру и удалил полглавы.\n\nСтало лучше."),
-    ("03-fields", "light", "Привет, [Имя]!\n\nЧитал твой рассказ в электричке и проехал свою станцию.\n\n"
-     "Когда вторая часть?"),
-    ("04-chat", "dark", "Вот вариант поста:\n\nВ блоге появился первый читатель.\n\nМам, привет!\n\n"
-     "Хотите, я сделаю короткую версию (до 500 знаков)?"),
+    ("03-cliche", "light", "Курс открывает новые горизонты.\n\n"
+     "Вчера я смонтировал свой первый клип прямо в электричке."),
+    ("04-format", "dark", "**Утро**\nПишу первую главу.\n\n**Вечер**\nПереписываю первую фразу."),
 )
 
 
@@ -45,10 +44,11 @@ def prepare_popup(page: Page, number: int, text: str) -> None:
         expect(popup.locator("#rule")).to_have_text("Длинное тире")
         expect(popup.locator("#keep")).to_be_visible()
     elif number == 3:
-        expect(popup.locator("#apply")).to_have_text("Вписать имя")
+        expect(popup.locator("#marked mark.cur")).to_have_text("открывает новые горизонты")
+        expect(popup.locator("#apply")).to_have_text("Исправить вручную")
     elif number == 4:
-        popup.locator("#apply").click()
-        expect(popup.locator("#rule")).to_contain_text("последний вопрос")
+        expect(popup.locator("#marked mark")).to_have_text(["**Утро**", "**Вечер**"])
+        expect(popup.locator("#apply")).to_have_text("Показать места")
     page.mouse.move(1, 1)
 
 
