@@ -29,6 +29,7 @@ python3 -m venv .venv
 .venv/bin/python scripts/bump_release.py --check  # счётчики и версия во всех местах
 .venv/bin/python scripts/export_web_rules.py --check  # правила сайта свежие
 .venv/bin/python scripts/build_extension.py --check   # копия движка в расширении свежая
+.venv/bin/python scripts/test_publish_chrome.py       # ответы Chrome Web Store API без сети
 ```
 
 CI гоняет то же самое на каждый PR (`.github/workflows/ci.yml`, там же
@@ -75,6 +76,10 @@ CI гоняет то же самое на каждый PR (`.github/workflows/ci
 README ведут на [скилл](https://github.com/ilyautov/humanizer-ru/releases/latest/download/humanizer-ru.zip)
 и [расширение для Chrome](https://github.com/ilyautov/humanizer-ru/releases/latest/download/humanizer-ru-extension.zip).
 Текст для GitHub About хранится в [`.github/about.txt`](.github/about.txt).
+
+При публикации стабильного Release [Publish to Chrome Web Store](PUBLISHING.md#chrome-web-store)
+собирает расширение из тега и после подключения Google отправляет его на проверку.
+Следите за статусом заявки в кабинете издателя. Сайт магазина обновится после одобрения.
 
 После публикации Release (npm, PyPI, реестр MCP и ClawHub публикует CI) сверьте
 живые поверхности одной командой:
