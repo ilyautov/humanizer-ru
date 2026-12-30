@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "humanizer-ru | Очеловечивание текста на русском",
-  "short_name": "humanizer-ru",
+  "name": "Humanizer RU | Очеловечить текст после ИИ",
+  "short_name": "Humanizer RU",
   "version": "3.35.0",
-  "description": "Уберите нейрослоп и сохраните свой голос. Редактор подсветит штампы в тексте после ChatGPT и Claude. Вы решаете, что оставить.",
+  "description": "Находит и помогает убрать характерные признаки ИИ-генерации в тексте, сохраняя ваш авторский стиль и интонацию.",
   "icons": {
     "16": "icons/icon-16.png",
     "32": "icons/icon-32.png",
@@ -11,7 +11,7 @@
     "128": "icons/icon-128.png"
   },
   "action": {
-    "default_title": "humanizer-ru: проверить текст",
+    "default_title": "Humanizer RU · Проверить текст",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon-16.png",

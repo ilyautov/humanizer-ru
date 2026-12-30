@@ -7,24 +7,25 @@
 <!-- Chromium loads the actual popup in a separate frame. No product UI is drawn here. -->
 <main>
   <div class="art"></div>
-  <header><img src="../../extension/icons/icon-128.png" alt="">humanizer-ru<span></span></header>
+  <header><img src="../../extension/icons/icon-128.png" alt="">Humanizer RU<span></span></header>
   <h1></h1>
   <p></p>
   <div class="window"><iframe title="Редактор" src="../../extension/popup.html"></iframe></div>
 </main>
 <section>
-  <strong>humanizer<span>-ru</span></strong>
+  <strong>Humanizer <span>RU</span></strong>
   <svg viewBox="0 0 510 40" fill="currentColor" aria-hidden="true">
     <path d="M1 27C57 20 231 3 356 4Q446 2 504 12L486 12L508 18C380 5 163 16 15 37L24 33 4 34 8 30Z"/>
     <path d="M42 37C163 21 312 10 478 20C364 9 206 13 42 37Z"/>
   </svg>
+  <div class="tagline">Очеловечить текст после ИИ</div>
 </section>
 <script>
   const shots = [
-    ["Уберите", "нейрослоп", "Зачем начинать шутку со слов<br>«Стоит отметить, что»?"],
-    ["Сохраните", "свой голос", "Тире задаёт нужную паузу?<br>Нажмите «Оставить»."],
-    ["Заполните", "пропуски", "Впишите имя, пока письмо<br>ещё в черновиках."],
-    ["Удалите", "реплики бота", "Нажмите «Принять», и в копии<br>останется только пост."]
+    ["Очеловечьте", "текст после ИИ", "Уберите вводную «Стоит отметить, что».<br>Шутка останется на месте."],
+    ["Сохраните", "свой стиль", "Тире задаёт нужную паузу?<br>Нажмите «Оставить»."],
+    ["Уберите", "нейрослоп", "Замените «новые горизонты»<br>конкретным результатом."],
+    ["Проверьте", "разметку", "Нажмите «Показать места», чтобы<br>найти звёздочки из чата."]
   ];
   const id = location.hash.slice(1) || '1';
   document.body.dataset.view = id;

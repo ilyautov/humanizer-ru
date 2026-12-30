@@ -482,7 +482,7 @@
       }
     }
     return [
-      `humanizer-ru: балл стиля ${r.score}/100, ${verdict.toLowerCase()}`,
+      `Humanizer RU: балл стиля ${r.score}/100, ${verdict.toLowerCase()}`,
       `жанр: ${genreLabel()} / ${num(r.words, "слово", "слова", "слов")} / запретов ${bans}, маркеров ${marks}`,
       readiness,
       pens.length ? "штрафы:\n" + pens.map((p) => `  ${String(p.points).padStart(4)}  ${humanReason(p.reason)}`).join("\n") : "штрафов нет",
@@ -553,7 +553,7 @@
       ...PROMPT_RULES.map((x, i) => `${i + 1}. ${x}`),
       ...(r.words < 50 ? ["В коротком тексте из правил стиля проверь только жёсткие запреты. Остальные совпадения справочные."] : []),
       "",
-      `Что нашла проверка humanizer-ru (балл стиля ${r.score}/100, жанр: ${genreLabel()}):`,
+      `Что нашла проверка Humanizer RU (балл стиля ${r.score}/100, жанр: ${genreLabel()}):`,
       ...(found.length ? found : ["- шаблонных оборотов не найдено; правь только то, что мешает читателю."]),
       "",
       "Текст:",

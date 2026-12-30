@@ -1046,7 +1046,11 @@ def run_extension(playwright) -> None:
             url = worker.url.rsplit("/", 1)[0]
             page = ctx.new_page()
             page.goto(url + "/popup.html")
-            assert page.evaluate("chrome.runtime.getManifest().name").startswith("humanizer-ru")
+            manifest = page.evaluate("chrome.runtime.getManifest()")
+            assert manifest["short_name"] == "Humanizer RU"
+            assert manifest["name"].startswith(manifest["short_name"] + " | ")
+            expect(page).to_have_title(manifest["name"])
+            expect(page.locator(".brand")).to_have_text(manifest["short_name"])
             page.evaluate("chrome.storage.local.set({editorial_smoke: 'test'})")
             assert page.evaluate("chrome.storage.local.get('editorial_smoke')")["editorial_smoke"] == "test"
             scan(page, view, TWO_DASHES)

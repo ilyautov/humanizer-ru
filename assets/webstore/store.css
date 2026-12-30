@@ -42,6 +42,7 @@ h1 {
   font: 820 130px/.79 Alumni; letter-spacing: -.017em; text-transform: uppercase;
 }
 h1 em { font-style: normal; color: var(--accent); }
+[data-view="1"] h1 { font-size: 117px; line-height: .88; }
 p {
   position: absolute; left: 64px; top: 341px; margin: 0;
   font: 450 27px/1.23 Onest; letter-spacing: -.025em;
@@ -72,6 +73,11 @@ strong {
 }
 strong span { color: #f8f333; }
 svg { position: absolute; color: #fa3923; left: 65px; width: 565px; top: 300px; }
+.tagline {
+  position: absolute; left: 68px; top: 368px;
+  font: 570 38px/1.1 Onest; letter-spacing: -.03em;
+}
 [data-view="tile"] section { width: 440px; height: 280px; background-position: left 38% top; }
 [data-view="tile"] strong { left: 19px; top: 76px; font-size: 43px; }
 [data-view="tile"] svg { width: 172px; top: 122px; left: 19px; }
+[data-view="tile"] .tagline { left: 21px; top: 144px; font-size: 15px; width: 160px; }
