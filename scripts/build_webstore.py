@@ -14,13 +14,12 @@ from playwright.sync_api import Browser, Page, Route, expect, sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 ORIGIN = "http://localhost/"
 SCENES = (
-    ("01-edit", "light", "Мария, добрый день!\n\nВ рамках акции доставим заказ бесплатно. "
-     "Курьер приедет в пятницу с 14 до 18 часов.\n\nАнна, служба поддержки"),
-    ("02-compare", "dark", "Мы можем вернуть деньги до пятницы."),
-    ("03-fields", "light", "Здравствуйте, [Имя]!\n\nПодтвердите заказ на сумму [Сумма]. "
-     "Курьер приедет в пятницу с 14 до 18 часов.\n\nАнна, служба поддержки"),
-    ("04-chat", "dark", "Вот вариант ответа:\n\nМария, мы получили ваш заказ. "
-     "Завтра курьер привезёт книги к 15 часам.\n\nХотите, я сделаю короткую версию (до 500 знаков)?"),
+    ("01-edit", "light", "Стоит отметить, что я три часа придумывал название для блога.\n\nНазвал «Блог»."),
+    ("02-voice", "dark", "На фото \u2014 мой редактор.\n\nЛёг на клавиатуру и удалил полглавы.\n\nСтало лучше."),
+    ("03-fields", "light", "Привет, [Имя]!\n\nЧитал твой рассказ в электричке и проехал свою станцию.\n\n"
+     "Когда вторая часть?"),
+    ("04-chat", "dark", "Вот вариант поста:\n\nВ блоге появился первый читатель.\n\nМам, привет!\n\n"
+     "Хотите, я сделаю короткую версию (до 500 знаков)?"),
 )
 
 
@@ -40,15 +39,11 @@ def prepare_popup(page: Page, number: int, text: str) -> None:
     popup.locator("#run").click()
     expect(popup.locator("#score")).to_be_visible()
     if number == 1:
-        expect(popup.locator("#marked ins")).to_have_text("По")
+        expect(popup.locator("#marked del")).to_have_text("Стоит отметить, что")
+        expect(popup.locator("#apply")).to_have_text("Убрать вводную")
     elif number == 2:
-        popup.locator("#more").click()
-        popup.locator("#cmp-toggle").click()
-        popup.locator("#after").fill("Мы вернём деньги до пятницы.")
-        facts = popup.locator("#cmp-out .comparison-facts")
-        expect(facts).to_contain_text("обещанием")
-        expect(popup.locator("#cmp-out .cmp-score b")).to_have_text(["100", "100"])
-        facts.scroll_into_view_if_needed()
+        expect(popup.locator("#rule")).to_have_text("Длинное тире")
+        expect(popup.locator("#keep")).to_be_visible()
     elif number == 3:
         expect(popup.locator("#apply")).to_have_text("Вписать имя")
     elif number == 4:
