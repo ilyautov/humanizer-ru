@@ -1,0 +1,77 @@
+@font-face {
+  font-family: Alumni; font-weight: 100 900;
+  src: url(../../docs/assets/fonts/alumni-sans-latin-var.woff2);
+}
+@font-face {
+  font-family: Alumni; font-weight: 100 900; unicode-range: U+0400-045F,U+2116;
+  src: url(../../docs/assets/fonts/alumni-sans-cyrillic-var.woff2);
+}
+@font-face {
+  font-family: Onest; font-weight: 100 900;
+  src: url(../../docs/assets/fonts/onest-latin-var.woff2);
+}
+@font-face {
+  font-family: Onest; font-weight: 100 900; unicode-range: U+0400-045F,U+2116;
+  src: url(../../docs/assets/fonts/onest-cyrillic-var.woff2);
+}
+@font-face { font-family: JB; src: url(../../docs/assets/fonts/jetbrains-mono-latin-400-normal.woff2); }
+
+body { margin: 0; background: #020f12; font-family: Onest, sans-serif; color: #fff0d0; }
+main, section { position: relative; overflow: hidden; }
+main {
+  width: 1280px; height: 800px; --accent: #f9f433; --x: left; --y: top;
+  background: #020f12;
+}
+[data-view="2"] main { --accent: #ff6134; --x: right; }
+[data-view="3"] main { --accent: #17ece1; --y: bottom; }
+[data-view="4"] main { --x: right; --y: bottom; }
+main::before {
+  content: ""; position: absolute; inset: 0 0 0 652px;
+  background: radial-gradient(circle, #0006 1.1px, transparent 1.6px) 0 0 / 5px 5px, var(--accent);
+  clip-path: polygon(39% 0,100% 0,100% 100%,0 100%);
+}
+header {
+  position: absolute; left: 60px; top: 43px; width: 541px;
+  display: flex; align-items: center; gap: 12px;
+  font: 660 26px/1 Onest; letter-spacing: -.05em;
+}
+header img { width: 42px; height: 42px; }
+header span { margin-left: auto; font: 16px JB; color: var(--accent); }
+h1 {
+  position: absolute; left: 58px; top: 106px; margin: 0;
+  font: 820 130px/.79 Alumni; letter-spacing: -.017em; text-transform: uppercase;
+}
+h1 em { font-style: normal; color: var(--accent); }
+p {
+  position: absolute; left: 64px; top: 341px; margin: 0;
+  font: 450 27px/1.23 Onest; letter-spacing: -.025em;
+}
+.art {
+  position: absolute; left: 20px; bottom: -4px; width: 594px; height: 396px;
+  background: url(scenes.png) var(--x) var(--y) / 200% 200% no-repeat;
+  mask-image: linear-gradient(90deg, transparent, black 2% 98%, transparent),
+    linear-gradient(transparent, black 2% 99%, transparent);
+  mask-composite: intersect;
+}
+.window {
+  position: absolute; right: 68px; top: 46px; width: 440px; height: 600px;
+  transform-origin: top right; transform: scale(1.18); overflow: hidden;
+  border-radius: 17px; background: #fbfaf6;
+  box-shadow: 0 0 0 3px #011114, 0 8px #011114, 0 18px 34px #00191861;
+}
+iframe { display: block; width: 440px; height: 600px; border: 0; }
+section { display: none; }
+[data-view="tile"] main, [data-view="marquee"] main { display: none; }
+[data-view="tile"] section, [data-view="marquee"] section {
+  display: block; background: #030f10 url(cover.png) right center / auto 100% no-repeat;
+}
+[data-view="marquee"] section { width: 1400px; height: 560px; }
+strong {
+  position: absolute; left: 64px; top: 164px;
+  font: 825 143px/1 Alumni; letter-spacing: -.015em;
+}
+strong span { color: #f8f333; }
+svg { position: absolute; color: #fa3923; left: 65px; width: 565px; top: 300px; }
+[data-view="tile"] section { width: 440px; height: 280px; background-position: left 38% top; }
+[data-view="tile"] strong { left: 19px; top: 76px; font-size: 43px; }
+[data-view="tile"] svg { width: 172px; top: 122px; left: 19px; }
