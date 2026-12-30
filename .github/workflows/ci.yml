@@ -135,6 +135,10 @@ jobs:
         run: node --test scripts/test_extension_editor.mjs scripts/test_personal_editor.mjs
       - name: Chrome-расширение не отстало от сайта (vendor/ и манифест)
         run: python scripts/build_extension.py --check
+      - name: Проверка публикации в Chrome Web Store без обращения к Google
+        run: |
+          bash -n scripts/setup_chrome_publisher.sh
+          python scripts/test_publish_chrome.py
       - name: Дерево плагина для каталога собирается (ветка directory)
         run: python scripts/build_directory.py --check
       # Главная грузит workshop.js, а правят workshop.ts: tsc из docs/package.json
